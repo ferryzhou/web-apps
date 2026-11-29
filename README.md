@@ -53,16 +53,6 @@ A collection of small, focused web applications and tools.
       <p><code>Strategy</code> <code>Research</code> <code>Live Data</code> · <a href="https://ferryzhou.github.io/web-apps/arbitrage/">Live App</a> · <a href="arbitrage/">Source</a></p>
     </td>
     <td width="50%" valign="top">
-      <a href="https://ferryzhou.github.io/web-apps/christian-film-reviews/">
-        <img src="assets/thumbnails/christian-film-reviews.png" alt="光影与救赎 · 基督徒影评辑录" width="100%" />
-      </a>
-      <h3><a href="https://ferryzhou.github.io/web-apps/christian-film-reviews/">光影与救赎 · 基督徒影评辑录</a></h3>
-      <p>A curated anthology of Christian film criticism in Chinese — film readings by 王书亚（王怡）, 石衡潭, 刘小枫, and 齐宏伟, each with an original paraphrased summary, a typographic poster card, and a link to the source essay.</p>
-      <p><code>Film</code> <code>Faith</code> <code>Anthology</code> · <a href="https://ferryzhou.github.io/web-apps/christian-film-reviews/">Live App</a> · <a href="christian-film-reviews/">Source</a></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
       <a href="https://ferryzhou.github.io/web-apps/battle-atlas/">
         <img src="assets/thumbnails/battle-atlas.png" alt="华夏历代征战图录 · Dynastic Battle Atlas" width="100%" />
       </a>
@@ -70,6 +60,8 @@ A collection of small, focused web applications and tools.
       <p>A unified portal to thirteen same-style interactive campaign atlases spanning Chinese history — Spring &amp; Autumn / Warring States through Qing (214 battles across 13 eras, 春秋 to 清).</p>
       <p><code>History</code> <code>Interactive</code> <code>Maps</code> · <a href="https://ferryzhou.github.io/web-apps/battle-atlas/">Live App</a> · <a href="battle-atlas/">Source</a></p>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="https://ferryzhou.github.io/web-apps/chinese-history-map/">
         <img src="assets/thumbnails/chinese-history-map.png" alt="Chinese Historical Map" width="100%" />
@@ -78,6 +70,7 @@ A collection of small, focused web applications and tools.
       <p>Interactive timeline-based visualization of Chinese dynasties and kingdoms with detailed historical information, key events, and notable figures.</p>
       <p><code>History</code> <code>Interactive</code> <code>Map</code> · <a href="https://ferryzhou.github.io/web-apps/chinese-history-map/">Live App</a> · <a href="chinese-history-map/">Source</a></p>
     </td>
+    <td width="50%" valign="top"></td>
   </tr>
 </table>
 
