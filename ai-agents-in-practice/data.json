@@ -3,7 +3,7 @@
     "title": "AI Agents in Practice",
     "base_url": "https://ferryzhou.github.io/web-apps/ai-agents-in-practice/",
     "description": "Latest interviews with founders, engineering leaders and hands-on developers running AI agents in practice, newest first.",
-    "last_updated": "2026-11-27"
+    "last_updated": "2026-12-01"
   },
   "legacy_redirects": {
     "amol-avasare-anthropic-growth": "amol-avasare",
@@ -3645,6 +3645,139 @@
       "notes_title": "Tobi Lütke: How Shopify Works with AI Agents",
       "notes_html": "<p>Shopify CEO Tobi Lütke with Shane Parrish on <a target=\"_blank\" rel=\"noopener\" href=\"https://www.youtube.com/watch?v=G9P9D9hptq8\">The Knowledge Project</a> (Sep 2026). His main point: as AI gets more capable, taste, judgment and responsibility become the scarce human skills. Full notes: <a target=\"_blank\" rel=\"noopener\" href=\"https://ferryzhou.wordpress.com/2026/09/25/tobi-lutke-the-skills-ai-makes-more-valuable/\">my earlier post</a>.</p>\n<p><strong>How Shopify uses agents</strong></p>\n<ul>\n<li>Few engineers write code by hand. They each coordinate 10 to 50 agents.</li>\n<li><strong>River</strong> is Shopify's AI colleague. It has a name, memory for each Slack channel, codebase access, and permission to push back on leadership.</li>\n<li>About half of Shopify's pull requests start from a conversation with River.</li>\n<li>River works only in open channels, so people learn by watching each other use it.</li>\n<li>Every night River reviews its own conversations and rewrites its skill files.</li>\n</ul>\n<p><strong>How Tobi uses agents</strong></p>\n<ul>\n<li>For a hard decision he runs an \"AI council\": sub-agents across several models look at it from different angles, then he synthesizes. It costs about $15 to $20 in tokens.</li>\n<li>The AI informs the decision. He still makes it.</li>\n</ul>\n<p><strong>Lessons</strong></p>\n<ul>\n<li>Watch out for \"slop grenades,\" AI output sent on without being read. Review and compression are the real work now.</li>\n<li>Give agents a personality. Bland assistants are less useful.</li>\n<li>Prune and rebuild instead of adding layers. Hold \"refounding\" events.</li>\n<li>Machines can't be held accountable, so people must own the decisions.</li>\n</ul>",
       "caveat": "River figures come from Shopify's blog and Lütke's own posts and are not independently audited. He told The Knowledge Project that about half of PRs start from a River conversation, while Shopify's blog says one in eight merged PRs is River-coauthored; the May X post was read through an aggregator, and that omasnap was agent-built rests on his own account."
+    },
+    {
+      "slug": "varun-mohan",
+      "name": "Varun Mohan",
+      "short_name": "Varun",
+      "role": "Lead of Google Antigravity (previously co-founder and CEO of Windsurf)",
+      "org": "Google DeepMind",
+      "lede": "Varun Mohan spent years building developer tools before leading Google Antigravity at Google DeepMind. Rolling out Gemini 4 Neon, Hydrogen, and Carbon alongside Orchestrator, /swarm, and Remote Agents, he argues that real-world production repositories—not single-file benchmarks—reveal what agents actually need: fast verification loops, dynamic mid-task model switching, and transparent UIs to steer parallel agent teams.",
+      "latest_date": "Nov 30, 2026",
+      "latest_view": "As of November 2026 he says more than 100,000 Googlers build with Antigravity daily, rejects static turn-one model routers in favor of dynamic mid-task orchestration between heavy reasoning and fast execution models, and argues that fast, deterministic tests and inspectable multi-agent UIs are what make autonomous coding work in production repositories.",
+      "learnings": [
+        "Design codebases for agent verification, not just human ergonomics: fast deterministic tests, clean compiler and lint signals, isolated test environments, reusable skills, and living specs let agents self-correct before a human opens the diff.",
+        "An agent is only as reliable as its feedback loops—45-minute test suites or brittle local setups prevent agents from catching regressions on their own.",
+        "Avoid static turn-one model routers that lock a long task into one model; complexity shifts mid-flight as dependencies surface, so pair a reasoning planner (Carbon) with a fast executor (Hydrogen) that can hand control back on friction.",
+        "Engineers reject opaque black-box swarms in production repositories: multi-agent runs need isolated workspaces, dedicated verifier agents, and live trajectory/message visibility so humans can inspect and steer at any point.",
+        "Clean coding benchmarks miss production reality—implicit contracts outside the diff, cross-service dependencies, performance trade-offs, and underspecified requirements only show up on real multi-package migrations.",
+        "Prompt ambitiously to build intuition for what frontier agents can handle: try a large component you doubt the agent can finish, pair it with clear verification hooks, and see how far it gets."
+      ],
+      "interviews": [
+        {
+          "id": "google-blog-2026-11",
+          "date": "Nov 30, 2026",
+          "sort": "2026-11-30",
+          "show": "Google Blog (The Keyword, Lindsay Schneider)",
+          "title": "How agents are reshaping software engineering",
+          "url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "link_label": "Read interview ↗",
+          "insights": [
+            "New: Uses Antigravity daily to build and monitor Antigravity itself—instrumented so it can run itself to iterate on both its own harness and UX—and to run complex user-feedback data analysis.",
+            "New: Explains why static turn-one model routers break down on long tasks and introduces Orchestrator, which dynamically switches between Gemini 4 Carbon and Hydrogen mid-task (reaching near-Carbon Terminal-Bench 4.0 success rates 19% faster with 24% less quota, Google-reported).",
+            "New: Reports more than 100,000 Googlers build with Antigravity and Gemini 4 daily; five weeks of internal multi-package migrations and cross-subsystem debugging directly drove /swarm and its live Swarm UI (message board, agent roster, interactive trajectory graph) because engineers rejected an opaque black box.",
+            "New: Emphasizes making codebases agent-verifiable (fast deterministic tests, clean compiler/lint signals, isolated test environments, skills, living specs) and advises builders to prompt ambitiously on tasks they think an agent cannot finish."
+          ],
+          "stories": [
+            "antigravity-builds-and-monitors-itself",
+            "orchestrator-dynamic-model-switching",
+            "100k-googlers-shape-swarm-ui",
+            "swarm-turing-1936-study-3d",
+            "remote-agents-and-plugin-marketplace"
+          ]
+        },
+        {
+          "id": "kleiner-perkins-2026-03",
+          "date": "Mar 31, 2026",
+          "sort": "2026-03-31",
+          "show": "Kleiner Perkins",
+          "title": "Google DeepMind's Vision for Agent-First Development | Kevin Hou and Varun Mohan on Antigravity",
+          "url": "https://www.youtube.com/watch?v=xsVD9_cJNYs",
+          "link_label": "Watch on YouTube ↗",
+          "insights": [
+            "Emphasizes giving agents clear requirements and setting up environments so agents can confidently move forward and roll back changes.",
+            "Compares scoping agent work to breaking a 3,000-line problem into smaller, atomic pull requests rather than one monolithic prompt.",
+            "Notes he set an explicit cap on his own team's headcount, reflecting how agent leverage changes how engineering teams scale. Coverage is limited to transcript excerpts from the episode."
+          ],
+          "stories": []
+        }
+      ],
+      "stories": [
+        {
+          "id": "antigravity-builds-and-monitors-itself",
+          "title": "Antigravity builds, monitors, and iterates on its own harness",
+          "type": "solved a problem",
+          "metric": "Self-instrumented agent loop + user-feedback data analysis",
+          "summary": "Mohan uses Antigravity daily to build and monitor Antigravity itself, instrumenting the product so agents can run Antigravity directly to iterate on both its harness and product experience while analyzing user feedback.",
+          "details": [
+            "Direct instrumentation lets Mohan iterate on user feedback and push changes straight to the Antigravity codebase.",
+            "He also uses Antigravity for complex data analysis to understand user issues and separate what is working from what is not."
+          ],
+          "source_url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "source_label": "Google Blog, How agents are reshaping software engineering",
+          "source_date": "Nov 30, 2026"
+        },
+        {
+          "id": "orchestrator-dynamic-model-switching",
+          "title": "Orchestrator switches models mid-task to finish 19% faster with 24% less quota",
+          "type": "moved a metric",
+          "metric": "19% faster and 24% less quota at near-Carbon Terminal-Bench 4.0 success (Google-reported)",
+          "summary": "Instead of a static turn-one router that guesses difficulty upfront and locks a session into one model, Antigravity's Orchestrator dynamically switches between Gemini 4 Carbon and Hydrogen inside a single task.",
+          "details": [
+            "Carbon maps the architecture and builds the plan, then hands off to Hydrogen (with four adjustable thinking levels) to write code, update packages, and run tests.",
+            "If Hydrogen hits unexpected friction mid-flight, Carbon steps back in via bidirectional re-planning."
+          ],
+          "source_url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "source_label": "Google Blog, How agents are reshaping software engineering",
+          "source_date": "Nov 30, 2026"
+        },
+        {
+          "id": "100k-googlers-shape-swarm-ui",
+          "title": "100,000+ daily Googlers and five weeks of migrations shape /swarm and Swarm UI",
+          "type": "launched something",
+          "metric": "100,000+ daily Googlers; 5 weeks of internal multi-package migrations",
+          "summary": "Dogfooding Antigravity and Gemini 4 across Google's massive production repositories showed that engineers refused opaque multi-agent automation, directly driving /swarm's isolated workspaces, verifier agents, and inspectable Swarm UI.",
+          "details": [
+            "Five weeks of internal testing on complex multi-package migrations and cross-subsystem root-cause investigations exposed where single sessions break down.",
+            "/swarm coordinates parallel agents in isolated workspaces so edits never collide, paired with verifier agents that run tests and challenge diffs.",
+            "Swarm UI adds a live message board, agent roster, and interactive trajectory graph so engineers can inspect and steer any agent mid-run."
+          ],
+          "source_url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "source_label": "Google Blog, How agents are reshaping software engineering",
+          "source_date": "Nov 30, 2026"
+        },
+        {
+          "id": "swarm-turing-1936-study-3d",
+          "title": "/swarm recreates Alan Turing's 1936 Cambridge study in interactive 3D",
+          "type": "built a feature",
+          "metric": "Archival photo research to interactive 3D room + working Universal Turing Machine",
+          "summary": "In a showcase of multi-agent coordination, Gemini 4 Neon running under /swarm pulled archival photos to recreate Alan Turing's 1936 study at King's College, Cambridge in interactive 3D.",
+          "details": [
+            "Spanned both the exterior of King's Chapel and the interior of Room X.8.",
+            "Included a working Universal Turing Machine running on Turing's desk."
+          ],
+          "source_url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "source_label": "Google Blog, How agents are reshaping software engineering",
+          "source_date": "Nov 30, 2026"
+        },
+        {
+          "id": "remote-agents-and-plugin-marketplace",
+          "title": "Remote Agents and 50+ plugins move multi-step refactors to async cloud VMs",
+          "type": "launched something",
+          "metric": "50+ developer tools, cloud services and MCP servers; async cloud VMs",
+          "summary": "Combining Antigravity's Plugin Marketplace with cloud-hosted Remote Agents lets engineers kick off multi-step refactors or feature builds, step away from their laptop, and return to passed tests and a pull request ready for review.",
+          "details": [
+            "Agents pull live context across more than 50 developer tools, cloud services, and MCP servers.",
+            "Engineers can check progress asynchronously from a mobile or desktop browser while the agent runs independently in a cloud VM."
+          ],
+          "source_url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+          "source_label": "Google Blog, How agents are reshaping software engineering",
+          "source_date": "Nov 30, 2026"
+        }
+      ],
+      "notes_title": "Varun Mohan: Antigravity, Gemini 4 Orchestrator, and Agent-Verifiable Codebases",
+      "notes_html": "<p>Varun Mohan (Google Antigravity lead at Google DeepMind) in a <a target=\"_blank\" rel=\"noopener\" href=\"https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/\">Nov 30, 2026 Google Blog interview</a> with Lindsay Schneider and a <a target=\"_blank\" rel=\"noopener\" href=\"https://www.youtube.com/watch?v=xsVD9_cJNYs\">Mar 31, 2026 Kleiner Perkins conversation</a> with Kevin Hou.</p>\n<p><strong>Key architectural bets</strong></p>\n<ul>\n<li><strong>Dynamic orchestration over static routing:</strong> Orchestrator switches mid-task between Gemini 4 Carbon (planning, architecture, recovery) and Hydrogen (fast execution with four thinking levels), hitting near-Carbon Terminal-Bench 4.0 results 19% faster with 24% less quota (Google-reported).</li>\n<li><strong>Transparent multi-agent swarms:</strong> Five weeks of internal multi-package migrations across 100,000+ daily Googlers shaped /swarm with isolated workspaces, verifier agents, and a live Swarm UI (message board, roster, trajectory graph).</li>\n<li><strong>Agent-verifiable repos:</strong> Fast deterministic tests, clean compiler/lint output, isolated environments, reusable skills, and living specs multiply agent reliability far more than prompting alone.</li>\n</ul>",
+      "caveat": "All product adoption and benchmark numbers (100,000+ daily Googlers, 19% faster and 24% less quota on Terminal-Bench 4.0, five weeks of internal migrations, 50+ plugins) come from Google's first-party Nov 30, 2026 blog interview with Varun Mohan and have not been independently audited. Coverage of the March 2026 Kleiner Perkins video is limited to transcript excerpts."
     }
   ]
 }
