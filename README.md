@@ -13,7 +13,7 @@ A collection of small, focused web applications and tools.
         <img src="assets/thumbnails/ai-agents-in-practice.png" alt="AI Agents in Practice" width="100%" />
       </a>
       <h3><a href="https://ferryzhou.github.io/web-apps/ai-agents-in-practice/">AI Agents in Practice</a></h3>
-      <p>Real stories of AI agents solving problems, shipping features, and moving metrics from 20 founders, engineering leaders, and hands-on developers. Each person's 2026 interviews are combined into one page with sources and learnings.</p>
+      <p>Real stories of AI agents solving problems, shipping features, and moving metrics from 21 founders, engineering leaders, and hands-on developers. Each person's 2026 interviews are combined into one page with sources and learnings.</p>
       <p><code>AI</code> <code>Agents</code> <code>Interviews</code> · <a href="https://ferryzhou.github.io/web-apps/ai-agents-in-practice/">Live App</a> · <a href="ai-agents-in-practice/">Source</a></p>
     </td>
     <td width="50%" valign="top">
