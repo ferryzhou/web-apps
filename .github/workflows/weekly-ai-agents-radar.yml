@@ -1,0 +1,53 @@
+name: Weekly AI Agents Radar
+
+on:
+  schedule:
+    # Every Monday at 9:00 AM Pacific (17:00 UTC)
+    - cron: '0 17 * * 1'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Lookback window in days'
+        required: false
+        default: '14'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check RSS/Atom feeds for new interviews & posts
+        run: |
+          DAYS="${{ github.event.inputs.days || '14' }}"
+          python3 ai-agents-in-practice/check_feeds.py \
+            --days "$DAYS" \
+            --markdown \
+            --out /tmp/radar.md \
+            --count-out /tmp/radar_count.txt
+
+      - name: Open weekly radar GitHub Issue (triggers GitHub email notification)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          COUNT=$(cat /tmp/radar_count.txt)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No new candidates found; skipping issue creation."
+            exit 0
+          fi
+          TODAY=$(date -u +%Y-%m-%d)
+          gh label create "weekly-radar" \
+            --description "Weekly AI Agents in Practice feed radar" \
+            --color "1f6f5c" 2>/dev/null || true
+          gh issue create \
+            --title "Weekly AI Agents Radar ($TODAY): $COUNT new candidates" \
+            --label "weekly-radar" \
+            --body-file /tmp/radar.md
