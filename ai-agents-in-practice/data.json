@@ -3,7 +3,7 @@
     "title": "AI Agents in Practice",
     "base_url": "https://ferryzhou.github.io/web-apps/ai-agents-in-practice/",
     "description": "Latest interviews with founders, engineering leaders and hands-on developers running AI agents in practice, newest first.",
-    "last_updated": "2026-12-01"
+    "last_updated": "2026-12-20"
   },
   "legacy_redirects": {
     "amol-avasare-anthropic-growth": "amol-avasare",
@@ -346,8 +346,8 @@
       "role": "Head of Claude Code",
       "org": "Anthropic",
       "lede": "Boris Cherny created Claude Code at Anthropic and leads the team that builds it. He says Claude Code now writes all of his code and nearly all of Claude Code itself, and he runs several agents in parallel by day and hundreds overnight.",
-      "latest_date": "Jun 2, 2026",
-      "latest_view": "As of June 2026 he no longer prompts Claude directly; he writes loops that prompt Claude, orchestrates many agents, and holds even strong engineering and product opinions loosely as models improve.",
+      "latest_date": "Dec 20, 2026",
+      "latest_view": "As of December 2026 he says Claude has written 100% of Claude Code for roughly a year, he stopped reading generated code and retired Plan Mode, hundreds to thousands of agents now run continuously rather than only overnight, and Anthropic's team keeps deleting scaffolding (up to 80% of system prompts per model jump) in line with the Bitter Lesson.",
       "learnings": [
         "Give the agent tools to fetch context, not a big upfront prompt.",
         "Start most non-trivial tasks in plan mode, then let the agent execute. By mid-2026 he leaned more on sub-agents and auto mode, where a second Claude checks commands.",
@@ -355,9 +355,31 @@
         "Staff projects lean and give people tokens without per-use approval. Optimize cost only after a use case scales.",
         "Turn repeated review feedback into lint rules or checks, and have Claude write them.",
         "Build for the model six months out and hold opinions loosely. Avoid heavy scaffolding, retest old failures on each new model, and drop rules like his classes ban once models handle them.",
-        "Run several agents in parallel and move from prompting to supervising: loops that prompt Claude, and Claude managing other Claudes."
+        "Run several agents in parallel and move from prompting to supervising: loops that prompt Claude, and Claude managing other Claudes.",
+        "Follow the Bitter Lesson as models improve: delete scaffolding and system prompts (Claude Code cut ~80% of prompts for Opus 5 and another 20-50% for Opus 5.5), drop Plan Mode when models plan natively, and prefer plain files + grep over complex RAG.",
+        "Do not pile on agents blindly: at least 80% of coding quality still comes from a single strong model; use multiple agents mainly for parallel latency or context isolation, and only automate a review/merge gate once it reliably beats humans."
       ],
       "interviews": [
+        {
+          "id": "lex-fridman-2026-12",
+          "date": "Dec 20, 2026",
+          "sort": "2026-12-20",
+          "show": "Lex Fridman Podcast (#507, with Katelyn Lesse)",
+          "title": "Anthropic, Claude, Claude Code, AI Agents & the Future of Programming",
+          "url": "https://www.youtube.com/watch?v=Ghu6Od2nCuA",
+          "link_label": "Watch on YouTube ↗",
+          "insights": [
+            "Changed view: Stopped reading model-generated code roughly six months ago and dropped Plan Mode; no longer saves big jobs to launch overnight because hundreds to thousands of agents now run continuously while separate Claude instances handle code review, security, privacy checks and merging.",
+            "Changed number: Says Claude Code has been 100% written by Claude for roughly a year (updating the earlier 90% figure), internal code output has grown ~10x since early 2026 while production incidents fell, and per-engineer output is now 10x to 100x what it was a few years ago (self-reported).",
+            "New: Following Rich Sutton's Bitter Lesson, the team deleted ~80% of Claude Code's system prompts with Opus 5 and another 20% to 50% with Opus 5.5, ditched vector-database RAG for plain files and grep, and notes that at least 80% of coding quality still comes from a single strong model rather than piling on extra agents.",
+            "New: Details Anthropic's four-layer agent defense (alignment, real-time token-stream classifiers plus mechanistic interpretability probes that catch prompt injections at the neural-activation level, sandboxing, and auto-mode approval) and notes Anthropic has phased out traditional coding interviews in favor of testing how candidates collaborate with AI."
+          ],
+          "stories": [
+            "10x-code-fewer-incidents-and-100-percent-ai",
+            "bitter-lesson-deleting-80-percent-prompts",
+            "voice-smart-bulb-app-and-weekend-desktop"
+          ]
+        },
         {
           "id": "acquired-2026-06",
           "date": "Jun 2, 2026",
@@ -455,6 +477,49 @@
         }
       ],
       "stories": [
+        {
+          "id": "10x-code-fewer-incidents-and-100-percent-ai",
+          "title": "10x internal code output with fewer production incidents as Claude writes 100% of Claude Code",
+          "type": "moved a metric",
+          "metric": "100% AI-written for ~1 year; ~10x code output in 2026 with lower incident rate (self-reported)",
+          "summary": "Cherny reveals Claude has written 100% of Claude Code for about a year while Anthropic's internal code volume jumped roughly 10x since early 2026—and production incidents dropped because automated review, security, privacy, and historical-bug detectors gate merges before shipping.",
+          "details": [
+            "Every past production bug is remembered by the automated defect-detection pipeline so future commits are specifically checked against prior failure modes.",
+            "Separate Claude instances handle code review, security scanning, privacy compliance, and merge decisions; the team only switches a gate to default-automated once it consistently outperforms human engineers.",
+            "Cherny says he stopped reading generated code roughly six months earlier and that the only remaining bottleneck is coming up with new feature ideas."
+          ],
+          "source_url": "https://www.youtube.com/watch?v=Ghu6Od2nCuA",
+          "source_label": "Lex Fridman Podcast #507 (with Katelyn Lesse)",
+          "source_date": "Dec 20, 2026"
+        },
+        {
+          "id": "bitter-lesson-deleting-80-percent-prompts",
+          "title": "Bitter Lesson cleanup deletes ~80% of system prompts and drops Plan Mode",
+          "type": "solved a problem",
+          "metric": "~80% of prompts deleted for Opus 5 + another 20-50% for Opus 5.5; grep replaces vector RAG",
+          "summary": "With Rich Sutton's Bitter Lesson framed on the Claude Code team's wall, Cherny's team repeatedly stripped out scaffolding as models improved—deleting most of Claude Code's system prompts across Opus 5 and Opus 5.5, retiring Plan Mode, and replacing vector-database RAG with plain files and grep.",
+          "details": [
+            "Cherny notes that whenever he built clever, complex abstractions on top of the model, results were mediocre—whereas simpler approaches consistently outperformed.",
+            "He also cautions against blindly multiplying agents: for most tasks, at least 80% of quality comes from a single strong model, with multi-agent setups paying off mainly for parallel latency or context isolation."
+          ],
+          "source_url": "https://www.youtube.com/watch?v=Ghu6Od2nCuA",
+          "source_label": "Lex Fridman Podcast #507 (with Katelyn Lesse)",
+          "source_date": "Dec 20, 2026"
+        },
+        {
+          "id": "voice-smart-bulb-app-and-weekend-desktop",
+          "title": "Voice-prompted smart-bulb app via TestFlight and a weekend Claude Code desktop build",
+          "type": "built a feature",
+          "metric": "Voice-built iOS app deployed to TestFlight; 2 engineers built desktop app in 1 weekend",
+          "summary": "Illustrating both end-user and team velocity, Cherny voice-prompted a custom smart-bulb iOS app for his wife that Claude packaged and shipped via TestFlight—and two engineers built a Claude Code desktop app over a single weekend after competitors pushed users to ask for one.",
+          "details": [
+            "The smart-bulb app updates itself automatically via TestFlight from follow-up text feedback; Cherny predicts non-engineers (like doctors, electricians, and carpenters winning Anthropic hackathons) will soon write far more software than professional engineers.",
+            "For the desktop app, Cherny admitted reacting late to competitor launches until two engineers built it over a weekend and shipped it that Friday."
+          ],
+          "source_url": "https://www.youtube.com/watch?v=Ghu6Od2nCuA",
+          "source_label": "Lex Fridman Podcast #507 (with Katelyn Lesse)",
+          "source_date": "Dec 20, 2026"
+        },
         {
           "id": "plugins-built-by-agent-swarm",
           "title": "An agent swarm built the Plugins feature over a weekend",
