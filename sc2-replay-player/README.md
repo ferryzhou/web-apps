@@ -164,6 +164,23 @@ knowing:
   true map terrain files (no `.SC2Map` file is needed), so the map is an
   approximation of where things happened — not the game engine.
 
+## True per-frame HD mode (`.frames.json` / `.frames.json.gz`)
+
+In addition to raw `.SC2Replay` files, the player supports **SC2-engine per-frame HD exports** generated offline with a headless StarCraft II binary — 100% client-side using the browser's native `DecompressionStream("gzip")`:
+
+1. **Raw `.SC2Replay` only** — existing Pyodide + `s2protocol` tracker playback (unchanged).
+2. **Standalone `.frames.json` / `.frames.json.gz`** — loads instantaneously without Pyodide, rendering the match card (from embedded `meta`), economy charts (from `stats`), real SC2-engine terrain elevation/cliffs/ramps, buildings, neutral minerals/geysers/watchtowers, and true per-frame unit HP bars, cyan Protoss shield bars, firing pulses, and exact HP/shield hover tooltips.
+3. **Dual / Overlay Mode (`.SC2Replay` + `.frames.json.gz`)** — drop both files together onto the upload box, or click **⚡ Overlay HD** (or drop a `.frames.json(.gz)` directly onto the playback view) while a replay is open. This overlays true SC2-engine terrain and per-frame HP/shields/cooldowns inside exported windows (marked as cyan bands on the scrubber) while keeping the full Build Order, Analytics, Creep, and Tracker fallback outside those windows.
+
+Exporting a compressed HD file with `ferryzhou/sc2_bots`:
+
+```bash
+SC2PATH=/path/to/StarCraftII python analysis/render_replay_video.py \
+  match.SC2Replay --export-combat-frames match.frames.json.gz --sample-hz 2.0
+```
+
+Mouse wheel zooms smoothly (`1×–5×`) around the cursor, drag pans while zoomed, and double-click (or `1× ↺`) resets the view.
+
 ## Development notes
 
 - Everything is static: open `index.html` over **http(s)** (not `file://`, so
