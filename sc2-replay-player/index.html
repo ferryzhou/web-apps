@@ -545,7 +545,7 @@
         <button type="button" class="mm-tog active" data-layer="features">Map features</button>
         <button type="button" class="mm-tog active" data-layer="territory">Creep &amp; bases</button>
         <button type="button" class="mm-tog active" data-layer="trails">Trails</button>
-        <button type="button" class="mm-tog active" data-layer="hp" id="mmHpTog" style="display:none">HP bars</button>
+        <button type="button" class="mm-tog" data-layer="hp" id="mmHpTog" aria-pressed="false" title="Toggle unit HP &amp; shield bars" style="display:none">HP bars</button>
         <button type="button" class="mm-tog" id="mmZoomReset" style="display:none" title="Reset zoom (or double-click map)">1×</button>
         <label class="mm-tog mm-hd-btn" id="mmHdOverlayLabel" title="Overlay SC2-engine HD .frames.json / .frames.json.gz onto this replay">
           <span id="mmHdOverlayText">⚡ Overlay HD</span>
@@ -1468,7 +1468,7 @@ json.dumps(sc2_summary.summarize(_data))
     const presetTerrain = mm.terrain || (window.lookupMapTerrain ? window.lookupMapTerrain(data.map_name, mm.bounds) : null);
     const hasHd = !!hd;
     $("mmHpTog").style.display = hasHd ? "" : "none";
-    $("mmKeyHp").style.display = hasHd ? "" : "none";
+    $("mmKeyHp").style.display = "none";
     $("mmHdBadge").style.display = hasHd ? "" : "none";
     $("mmHdOverlayLabel").style.display = data._hdStandalone ? "none" : "";
     $("mmHdOverlayText").textContent = hasHd ? "⚡ Replace HD" : "⚡ Overlay HD";
@@ -1526,7 +1526,7 @@ json.dumps(sc2_summary.summarize(_data))
     let cssW = 0, cssH = 0, scale = 1, ox = 0, oy = 0;
     let zoom = 1, panX = 0, panY = 0, dragging = false, dragStart = null;
     let hoverPt = null;
-    const layers = { hud: true, terrain: true, features: true, territory: true, trails: true, hp: true };
+    const layers = { hud: true, terrain: true, features: true, territory: true, trails: true, hp: false };
 
     // Separate neutral features from player units for clean Z-ordering
     const features = [], playerUnits = [];
@@ -1643,7 +1643,11 @@ json.dumps(sc2_summary.summarize(_data))
     }).join("");
 
     // Reset toggle button states
-    togglesEl.querySelectorAll("button[data-layer]").forEach((b) => b.classList.add("active"));
+    togglesEl.querySelectorAll("button[data-layer]").forEach((b) => {
+      const on = !!layers[b.dataset.layer];
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     zoomResetEl.style.display = "none";
     canvas.classList.remove("can-pan", "panning");
 
@@ -2698,6 +2702,8 @@ json.dumps(sc2_summary.summarize(_data))
       const k = b.dataset.layer;
       layers[k] = !layers[k];
       b.classList.toggle("active", layers[k]);
+      b.setAttribute("aria-pressed", layers[k] ? "true" : "false");
+      if (k === "hp") $("mmKeyHp").style.display = (hdData && layers.hp) ? "" : "none";
       if (k === "hud") { hudEl.classList.toggle("hidden", !layers.hud || !hasStatsRows); return; }
       draw();
     };
