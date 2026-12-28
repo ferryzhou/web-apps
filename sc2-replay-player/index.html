@@ -312,6 +312,20 @@
     transition: border-color .15s, color .15s, background .15s;
   }
   .mm-tog.active { color: var(--text); border-color: var(--accent); background: rgba(77,163,255,0.12); }
+  .mm-hd-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    border-color: rgba(56,189,248,0.42); color: #bae6fd; background: rgba(56,189,248,0.08);
+  }
+  .mm-hd-btn:hover { border-color: #38bdf8; background: rgba(56,189,248,0.16); color: #e0f2fe; }
+  .mm-hd-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+    border: 1px solid rgba(56,189,248,0.45); background: rgba(56,189,248,0.14); color: #7dd3fc;
+    white-space: nowrap;
+  }
+  .mm-hd-badge.muted {
+    border-color: var(--border); background: rgba(148,163,184,0.10); color: var(--text-dim);
+  }
   .mm-key {
     display: flex; flex-wrap: wrap; gap: 0.55rem; font-size: 0.72rem; color: var(--text-dim);
   }
@@ -362,6 +376,8 @@
   .mm-hp-vals .ri { margin-right: 2px; }
   .mm-stage { position: relative; }
   .mm-stage canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+  .mm-stage canvas.can-pan { cursor: grab; }
+  .mm-stage canvas.panning { cursor: grabbing; }
   .mm-tip {
     position: absolute; pointer-events: none; opacity: 0;
     background: rgba(10, 15, 24, 0.94); border: 1px solid var(--border);
@@ -419,6 +435,10 @@
   .mm-scrub-box { flex: 1 1 200px; position: relative; padding: 8px 0 4px; }
   .mm-scrub { width: 100%; accent-color: var(--accent); cursor: pointer; height: 6px; display: block; }
   .mm-events { position: relative; height: 14px; margin-top: 2px; }
+  .mm-ev-hdwin {
+    position: absolute; top: 5px; height: 4px; border-radius: 2px;
+    background: rgba(56,189,248,0.42); pointer-events: none;
+  }
   .mm-ev {
     position: absolute; top: 2px; width: 8px; height: 8px; border-radius: 50%;
     transform: translateX(-50%); cursor: pointer; border: 1px solid rgba(10,15,24,0.9);
@@ -429,6 +449,9 @@
   .mm-ev.basekill { background: #fb923c; border-radius: 2px; width: 9px; height: 9px; }
   .mm-ev.expand { width: 6px; height: 6px; top: 3px; opacity: 0.85; }
   .mm-time { font-variant-numeric: tabular-nums; color: var(--text-dim); font-size: 0.86rem; min-width: 92px; text-align: center; }
+  #playback.dragover .mm-wrap {
+    outline: 2px dashed #38bdf8; outline-offset: 2px;
+  }
   .mm-speed { display: flex; gap: 0.25rem; }
   .mm-speed button {
     padding: 0.25rem 0.5rem; border-radius: 7px; font-size: 0.78rem; cursor: pointer;
@@ -459,11 +482,11 @@
   </header>
 
   <div class="upload-box">
-    <label class="drop" id="drop" for="file" tabindex="0" role="button" aria-label="Choose or drop a replay file">
+    <label class="drop" id="drop" for="file" tabindex="0" role="button" aria-label="Choose or drop a replay or HD frames file">
       <div class="icon" aria-hidden="true">🎮</div>
-      <h2>Drop a <code>.SC2Replay</code> file or click to browse</h2>
-      <p>Parsed locally in your browser — nothing is uploaded</p>
-      <input type="file" id="file" accept=".SC2Replay,.s2replay" />
+      <h2>Drop a <code>.SC2Replay</code> or HD <code>.frames.json.gz</code> file</h2>
+      <p>Supports raw replays, standalone SC2-engine HD exports, or drop both together — 100% local in your browser</p>
+      <input type="file" id="file" accept=".SC2Replay,.s2replay,.json,.gz" multiple />
     </label>
     <div class="sample-row">
       <button type="button" class="sample-btn" id="sampleBtn">▶ Try sample <span class="tag-mini">TvZ · Alcyone LE</span></button>
@@ -502,11 +525,19 @@
         <button type="button" class="mm-tog active" data-layer="features">Map features</button>
         <button type="button" class="mm-tog active" data-layer="territory">Creep &amp; bases</button>
         <button type="button" class="mm-tog active" data-layer="trails">Trails</button>
+        <button type="button" class="mm-tog active" data-layer="hp" id="mmHpTog" style="display:none">HP bars</button>
+        <button type="button" class="mm-tog" id="mmZoomReset" style="display:none" title="Reset zoom (or double-click map)">1×</button>
+        <label class="mm-tog mm-hd-btn" id="mmHdOverlayLabel" title="Overlay SC2-engine HD .frames.json / .frames.json.gz onto this replay">
+          <span id="mmHdOverlayText">⚡ Overlay HD</span>
+          <input type="file" id="hdFile" accept=".json,.gz" hidden />
+        </label>
+        <span class="mm-hd-badge" id="mmHdBadge" style="display:none"></span>
       </div>
       <div class="mm-key" aria-hidden="true">
         <span>● Ground</span>
         <span>▲ Air</span>
         <span>■ Building</span>
+        <span id="mmKeyHp" style="display:none;color:#38bdf8">▬ HP / Shield</span>
         <span style="color:#6c93c9">▓ High ground</span>
         <span style="color:#9bb6db">≡ Ramp</span>
         <span style="color:#5dd3ff">◆ Minerals</span>
@@ -584,6 +615,7 @@
   let lastBuildSyncSec = -1;
   let activeTab = "playback";
   let busy = false;
+  let currentReplayData = null;
 
   function setTab(name) {
     if (!tabPanels[name]) return;
@@ -625,6 +657,7 @@
     chartSync = [];
     buildRowRefs = [];
     lastBuildSyncSec = -1;
+    currentReplayData = null;
     if (mmPlayer) { mmPlayer.destroy(); mmPlayer = null; }
   }
   function syncPlayhead(tt) {
@@ -672,6 +705,248 @@
     });
   }
 
+  // ---- HD combat frames (.frames.json / .frames.json.gz) helpers ----
+  const HD_FEATURE_NAMES = {
+    m: "MineralField",
+    rm: "RichMineralField",
+    g: "VespeneGeyser",
+    t: "XelNagaTower",
+    r: "DestructibleRock",
+  };
+  const HD_SIZE_4 = new Set([
+    "colossus", "carrier", "mothership", "tempest", "battlecruiser", "thor", "thorap", "ultralisk", "broodlord",
+  ]);
+  const HD_SIZE_3 = new Set([
+    "immortal", "archon", "disruptor", "siegetank", "siegetanksieged", "cyclone", "liberator", "liberatorag",
+    "raven", "banshee", "medivac", "lurkermp", "lurkermpburrowed", "ravager", "infestor", "viper",
+    "swarmhostmp", "voidray", "oracle", "warpprism", "warpprismphasing", "corruptor", "overseer",
+  ]);
+  const HD_SIZE_1 = new Set([
+    "zergling", "baneling", "probe", "scv", "drone", "marine", "interceptor", "locustmp", "locustmpflying", "broodling",
+  ]);
+
+  function isReplayFile(f) {
+    return !!(f && (/\.s2?replay$/i.test(f.name) || /\.SC2Replay$/i.test(f.name)));
+  }
+  function isHdFramesFile(f) {
+    return !!(f && /\.(json|gz)$/i.test(f.name));
+  }
+  function inferUnitSize(uname, shapeCode) {
+    const low = (uname || "").toLowerCase();
+    if (HD_SIZE_4.has(low)) return 4;
+    if (HD_SIZE_3.has(low) || shapeCode === 2) return 3;
+    if (HD_SIZE_1.has(low)) return 1;
+    return 2;
+  }
+  function inferRaceFromUnits(hd, pid) {
+    const terran = new Set(["scv", "marine", "marauder", "reaper", "medivac", "siegetank", "siegetanksieged", "hellion", "vikingfighter", "commandcenter", "barracks"]);
+    const zerg = new Set(["drone", "zergling", "baneling", "roach", "queen", "overlord", "hydralisk", "mutalisk", "hatchery", "spawningpool"]);
+    let seenShield = false, tHits = 0, zHits = 0;
+    for (const fr of (hd.frames || [])) {
+      const units = fr && fr[1];
+      if (!Array.isArray(units)) continue;
+      for (const u of units) {
+        if (Number(u[0]) !== pid) continue;
+        if (Number(u[7] || 0) > 0) seenShield = true;
+        const low = String(u[8] || "").toLowerCase();
+        if (terran.has(low)) tHits++;
+        else if (zerg.has(low)) zHits++;
+      }
+      if (seenShield || tHits > 3 || zHits > 3) break;
+    }
+    if (seenShield) return "Protoss";
+    if (tHits >= zHits && tHits > 0) return "Terran";
+    if (zHits > 0) return "Zerg";
+    return "Unknown";
+  }
+
+  async function readJsonOrGz(file) {
+    const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    const isGz = u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+    let text;
+    if (isGz) {
+      if (typeof DecompressionStream !== "function") {
+        throw new Error("Your browser does not support DecompressionStream('gzip'). Please use an uncompressed .frames.json file or a modern browser.");
+      }
+      text = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    } else {
+      text = new TextDecoder("utf-8").decode(u8);
+    }
+    const obj = JSON.parse(text);
+    if (!obj || !Array.isArray(obj.frames) || !obj.frames.length) {
+      throw new Error("File does not look like a valid SC2 HD combat frames export (missing non-empty 'frames' array).");
+    }
+    return obj;
+  }
+
+  function normalizeHdPayload(hd, targetLps) {
+    const exportLps = Number(hd.loops_per_sec) || 22.4;
+    const dstLps = Number(targetLps) || 22.4;
+    const timeScale = exportLps / dstLps;
+    const frames = [];
+    for (const row of (hd.frames || [])) {
+      if (!Array.isArray(row) || row.length < 2 || !Array.isArray(row[1])) continue;
+      frames.push({ t: Number(row[0]) * timeScale, units: row[1] });
+    }
+    frames.sort((a, b) => a.t - b.t);
+    const sampleHz = Math.max(0.2, Number(hd.sample_hz) || 2.0);
+    const maxGap = Math.max(1.5, 2.5 / sampleHz);
+    const winSplit = Math.max(2.5, 4.0 / sampleHz);
+    const windows = [];
+    for (const f of frames) {
+      if (!windows.length || f.t - windows[windows.length - 1][1] > winSplit) {
+        windows.push([f.t, f.t]);
+      } else {
+        windows[windows.length - 1][1] = f.t;
+      }
+    }
+    return {
+      frames,
+      windows,
+      maxGap,
+      sampleHz,
+      terrain: hd.terrain && hd.terrain.grid ? hd.terrain : null,
+      sourceName: hd.replay || "",
+      timeScale,
+      raw: hd,
+    };
+  }
+
+  function buildSummaryFromHD(hd, filename) {
+    const targetLps = 22.4;
+    const hdNorm = normalizeHdPayload(hd, targetLps);
+    const ts = hdNorm.timeScale;
+    const meta = (hd.meta && typeof hd.meta === "object") ? hd.meta : {};
+
+    // Bounds conversion: sc2_bots exports [minX, maxX, minY, maxY], player expects [minX, minY, maxX, maxY]
+    let bounds = null;
+    if (Array.isArray(hd.bounds) && hd.bounds.length === 4) {
+      bounds = [Number(hd.bounds[0]), Number(hd.bounds[2]), Number(hd.bounds[1]), Number(hd.bounds[3])];
+    } else if (hd.terrain && hd.terrain.w && hd.terrain.h) {
+      bounds = [Number(hd.terrain.x0 || 0), Number(hd.terrain.y0 || 0), Number(hd.terrain.x0 || 0) + Number(hd.terrain.w), Number(hd.terrain.y0 || 0) + Number(hd.terrain.h)];
+    } else {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const fr of hdNorm.frames) {
+        for (const u of fr.units) {
+          const x = Number(u[2]), y = Number(u[3]);
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+      bounds = isFinite(x0) ? [x0 - 4, y0 - 4, x1 + 4, y1 + 4] : [0, 0, 160, 160];
+    }
+
+    let players = Array.isArray(meta.players) && meta.players.length
+      ? meta.players.map((p, i) => ({
+          player_id: Number(p.player_id || i + 1),
+          name: p.name || ("Player " + (i + 1)),
+          race: p.race || inferRaceFromUnits(hd, Number(p.player_id || i + 1)),
+          result: p.result || "Unknown",
+          team: p.team != null ? p.team : i,
+          color: p.color || (i === 0 ? "#3b82f6" : "#ef4444"),
+          is_human: !!p.is_human,
+          handle: p.handle || null,
+        }))
+      : [
+          { player_id: 1, name: "Player 1", race: inferRaceFromUnits(hd, 1), result: "Unknown", team: 0, color: "#3b82f6", is_human: false },
+          { player_id: 2, name: "Player 2", race: inferRaceFromUnits(hd, 2), result: "Unknown", team: 1, color: "#ef4444", is_human: false },
+        ];
+
+    const types = [];
+    const typeIdx = new Map();
+    const getTypeIdx = (name) => {
+      if (!typeIdx.has(name)) { typeIdx.set(name, types.length); types.push(name); }
+      return typeIdx.get(name);
+    };
+    const units = {};
+    const moves = [];
+    let tagSeq = 1;
+    let maxT = hdNorm.frames.length ? hdNorm.frames[hdNorm.frames.length - 1].t : 1;
+
+    if (Array.isArray(hd.buildings)) {
+      for (const b of hd.buildings) {
+        if (!Array.isArray(b) || b.length < 6) continue;
+        const pid = Number(b[0]), uname = String(b[1] || "Building");
+        const x = Number(b[2]), y = Number(b[3]);
+        const born = Math.max(0, Number(b[4] || 0) * ts);
+        const died = Number(b[5]) >= 0 ? Number(b[5]) * ts : -1;
+        const done = (b.length >= 7 && Number(b[6]) >= 0) ? Number(b[6]) * ts : born;
+        const low = uname.toLowerCase();
+        const size = MM_TOWNHALLS.has(low) ? 3 : (low === "pylon" || low === "supplydepot" || low === "spinecrawler" || low === "sporecrawler" || low === "missileturret" || low === "photoncannon" || low === "shieldbattery" || low === "sensortower" ? 1 : 2);
+        const tid = "hd_b" + (tagSeq++);
+        units[tid] = [pid, 1, born, died, size, getTypeIdx(uname), done];
+        moves.push([born, tid, x, y]);
+        if (born > maxT) maxT = born;
+        if (died > maxT) maxT = died;
+      }
+    }
+    if (Array.isArray(hd.features)) {
+      for (const f of hd.features) {
+        if (!Array.isArray(f) || f.length < 3) continue;
+        const uname = HD_FEATURE_NAMES[f[0]];
+        if (!uname) continue;
+        const tid = "hd_f" + (tagSeq++);
+        units[tid] = [0, 1, 0, -1, 1, getTypeIdx(uname), 0];
+        moves.push([0, tid, Number(f[1]), Number(f[2])]);
+      }
+    }
+    moves.sort((a, b) => a[0] - b[0]);
+
+    const rescaledStats = {};
+    let hasStats = false;
+    if (hd.stats && typeof hd.stats === "object") {
+      for (const [k, rows] of Object.entries(hd.stats)) {
+        if (!Array.isArray(rows) || !rows.length) continue;
+        rescaledStats[k] = rows.map((r) => ({ ...r, t: Number(r.t || 0) * ts }));
+        const lastT = rescaledStats[k][rescaledStats[k].length - 1].t;
+        if (lastT > maxT) maxT = lastT;
+        hasStats = true;
+      }
+    }
+    const exportLoops = Number(meta.game_loops || 0);
+    const exportDur = Number(meta.duration_seconds || 0);
+    const dur = exportDur > 0 ? exportDur * ts : (exportLoops > 0 ? exportLoops / targetLps : maxT);
+
+    return {
+      map_name: meta.map_name || (hd.replay || filename || "HD Combat Export"),
+      players,
+      played_at_utc: meta.played_at_utc || null,
+      game_version: meta.game_version || "HD Engine",
+      base_build: meta.base_build || null,
+      game_speed: meta.game_speed || "Faster",
+      game_loops: exportLoops || Math.round(dur * targetLps),
+      duration_seconds: Math.max(1, dur),
+      is_blizzard_map: false,
+      analytics: hasStats ? { available: true, series: rescaledStats, build_order: {} } : { available: false },
+      minimap: {
+        available: true,
+        source: "hd_engine",
+        bounds,
+        types,
+        units,
+        moves,
+        creep: [],
+      },
+      hd: hdNorm,
+      _hdStandalone: true,
+      _sourceFileName: hd.replay || filename || "",
+    };
+  }
+
+  function attachHdToCurrentReplay(hd, filename) {
+    if (!currentReplayData) return;
+    const playerLps = (currentReplayData.game_loops && currentReplayData.duration_seconds)
+      ? (currentReplayData.game_loops / currentReplayData.duration_seconds)
+      : 22.4;
+    currentReplayData.hd = normalizeHdPayload(hd, playerLps);
+    const curT = (mmPlayer && mmPlayer.currentTime) ? mmPlayer.currentTime() : 0;
+    if (mmPlayer) { mmPlayer.destroy(); mmPlayer = null; }
+    renderMinimap(currentReplayData, curT);
+    setTab("playback");
+    setStatus(null);
+  }
+
   // ---- pyodide bootstrap (once) ----
   async function getPyodide() {
     if (pyodidePromise) return pyodidePromise;
@@ -697,37 +972,80 @@
     return pyodidePromise;
   }
 
-  // ---- parse a replay File ----
-  async function handleFile(file) {
+  // ---- parse replay / HD frames File(s) ----
+  async function handleFiles(fileList, forceOverlay = false) {
     if (busy) return;
-    if (!file) return;
-    if (!/\.s2?replay$/i.test(file.name) && !/\.SC2Replay$/i.test(file.name)) {
-      showError("That doesn't look like a StarCraft II replay. Please choose a .SC2Replay file.");
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    const replayFile = files.find(isReplayFile) || null;
+    const hdFile = files.find(isHdFramesFile) || null;
+    if (!replayFile && !hdFile) {
+      showError("Please choose a .SC2Replay file, an HD .frames.json / .frames.json.gz export, or both together.");
       return;
     }
-    busy = true;
-    clearOutput();
-    try {
-      const pyodide = await getPyodide();
-      setStatus(`Reading ${file.name}…`);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      pyodide.FS.writeFile("/replay.SC2Replay", bytes);
 
-      setStatus("Decoding replay…");
-      const json = await pyodide.runPythonAsync(`
+    busy = true;
+    try {
+      // Case A: Explicit overlay onto an already-loaded replay
+      if (forceOverlay && hdFile && currentReplayData && !currentReplayData._hdStandalone) {
+        errorEl.classList.remove("show");
+        setStatus(`Decompressing HD overlay ${hdFile.name}…`);
+        const hd = await readJsonOrGz(hdFile);
+        attachHdToCurrentReplay(hd, hdFile.name);
+        return;
+      }
+
+      // Case B / C: Replay file (optionally paired with HD overlay file)
+      if (replayFile) {
+        clearOutput();
+        const hdPromise = hdFile ? readJsonOrGz(hdFile) : null;
+        const pyodide = await getPyodide();
+        setStatus(`Reading ${replayFile.name}…`);
+        const bytes = new Uint8Array(await replayFile.arrayBuffer());
+        pyodide.FS.writeFile("/replay.SC2Replay", bytes);
+
+        setStatus("Decoding replay…");
+        const json = await pyodide.runPythonAsync(`
 import json, sc2_summary
 with open('/replay.SC2Replay', 'rb') as f:
     _data = f.read()
 json.dumps(sc2_summary.summarize(_data))
 `);
-      render(JSON.parse(json));
+        const data = JSON.parse(json);
+        data._sourceFileName = replayFile.name;
+        if (hdPromise) {
+          setStatus(`Attaching HD frames from ${hdFile.name}…`);
+          const hd = await hdPromise;
+          const playerLps = (data.game_loops && data.duration_seconds) ? (data.game_loops / data.duration_seconds) : 22.4;
+          data.hd = normalizeHdPayload(hd, playerLps);
+        }
+        currentReplayData = data;
+        render(data);
+        setStatus(null);
+        return;
+      }
+
+      // Case D: HD frames file only (auto-overlay if matching loaded replay, else instant standalone load)
+      setStatus(`Reading ${hdFile.name}…`);
+      const hd = await readJsonOrGz(hdFile);
+      if (
+        currentReplayData && !currentReplayData._hdStandalone &&
+        hd.replay && currentReplayData._sourceFileName &&
+        hd.replay.toLowerCase() === currentReplayData._sourceFileName.toLowerCase()
+      ) {
+        attachHdToCurrentReplay(hd, hdFile.name);
+        return;
+      }
+      clearOutput();
+      const data = buildSummaryFromHD(hd, hdFile.name);
+      currentReplayData = data;
+      render(data);
       setStatus(null);
     } catch (err) {
       console.error(err);
       const msg = String(err && err.message || err);
-      // Surface the most useful line of a Python traceback.
       const py = msg.match(/(?:Error|Exception):\s*(.+)$/m);
-      showError("Couldn't decode this replay: " + (py ? py[1] : msg.split("\n").pop()));
+      showError("Couldn't load file: " + (py ? py[1] : msg.split("\n").pop()));
     } finally {
       busy = false;
     }
@@ -748,7 +1066,7 @@ json.dumps(sc2_summary.summarize(_data))
       ["Speed", data.game_speed || "—"],
       ["v", data.game_version || "—"],
       ["Played", fmtDate(data.played_at_utc)],
-    ].map(([k, v]) => `<div>${k === "v" ? "" : k + ": "}<span>${escapeHtml(k === "v" ? "v" + v : v)}</span></div>`).join("");
+    ].map(([k, v]) => `<div>${k === "v" ? "" : k + ": "}<span>${escapeHtml(k === "v" ? (String(v).startsWith("HD") ? v : "v" + v) : v)}</span></div>`).join("");
 
     // Group by team; 1v1 gets a compact horizontal 2-column strip.
     const teams = {};
@@ -798,13 +1116,14 @@ json.dumps(sc2_summary.summarize(_data))
 
     appWrap.classList.add("loaded");
     card.classList.add("show");
-    const hasAnalytics = !!(data.analytics && data.analytics.available);
-    const hasMinimap = !!(data.minimap && data.minimap.available && data.minimap.moves && data.minimap.moves.length);
+    const hasPlots = !!(data.analytics && data.analytics.available && data.analytics.series && Object.keys(data.analytics.series).length);
+    const hasBuild = !!(data.analytics && data.analytics.available && data.analytics.build_order && Object.values(data.analytics.build_order).some((arr) => arr && arr.length));
+    const hasMinimap = !!(data.minimap && data.minimap.available && ((data.minimap.moves && data.minimap.moves.length) || (data.hd && data.hd.frames && data.hd.frames.length)));
     tabsEl.querySelector('[data-tab="playback"]').disabled = !hasMinimap;
-    tabsEl.querySelector('[data-tab="plots"]').disabled = !hasAnalytics;
-    tabsEl.querySelector('[data-tab="build"]').disabled = !hasAnalytics;
-    tabsEl.classList.toggle("show", hasMinimap || hasAnalytics);
-    setTab(hasMinimap ? "playback" : (hasAnalytics ? "plots" : "playback"));
+    tabsEl.querySelector('[data-tab="plots"]').disabled = !hasPlots;
+    tabsEl.querySelector('[data-tab="build"]').disabled = !hasBuild;
+    tabsEl.classList.toggle("show", hasMinimap || hasPlots || hasBuild);
+    setTab(hasMinimap ? "playback" : (hasPlots ? "plots" : (hasBuild ? "build" : "playback")));
     renderAnalytics(data);
     renderMinimap(data);
   }
@@ -1072,8 +1391,10 @@ json.dumps(sc2_summary.summarize(_data))
   }
 
   function renderMinimap(data, startAt) {
-    const mm = data.minimap;
-    if (!mm || !mm.available || !mm.moves || !mm.moves.length) {
+    const mm = data.minimap || {};
+    const hd = data.hd && Array.isArray(data.hd.frames) && data.hd.frames.length ? data.hd : null;
+    const hasMoves = !!(mm.moves && mm.moves.length);
+    if (!mm.available || (!hasMoves && !hd)) {
       playbackEl.classList.remove("show");
       return;
     }
@@ -1086,7 +1407,7 @@ json.dumps(sc2_summary.summarize(_data))
     // Group per-unit position samples (moves are globally time-sorted → per-unit too).
     const types = mm.types || [];
     const units = new Map();
-    for (const tag in mm.units) {
+    for (const tag in (mm.units || {})) {
       const m = mm.units[tag];
       const type = types[m[5]] || "";
       const low = type.toLowerCase();
@@ -1104,47 +1425,88 @@ json.dumps(sc2_summary.summarize(_data))
         moves: [],
       });
     }
-    for (const mv of mm.moves) {
+    for (const mv of (mm.moves || [])) {
       const u = units.get(mv[1]);
       if (u) u.moves.push([mv[0], mv[2], mv[3]]);
     }
     for (const [tag, u] of units) if (!u.moves.length) units.delete(tag);
 
     const series = (data.analytics && data.analytics.series) || {};
-    const statsPlayers = (data.players || [])
+    let statsPlayers = (data.players || [])
       .filter((p) => series[p.player_id] && series[p.player_id].length)
       .map((p) => ({
         name: p.name, race: p.race, pid: p.player_id,
         color: colorForPid[p.player_id] || NEUTRAL_COLOR, rows: series[p.player_id],
       }));
+    if (hd && !statsPlayers.length) {
+      statsPlayers = (data.players || []).map((p) => ({
+        name: p.name, race: p.race, pid: p.player_id,
+        color: colorForPid[p.player_id] || NEUTRAL_COLOR, rows: [],
+      }));
+    }
 
     const presetTerrain = mm.terrain || (window.lookupMapTerrain ? window.lookupMapTerrain(data.map_name, mm.bounds) : null);
+    const hasHd = !!hd;
+    $("mmHpTog").style.display = hasHd ? "" : "none";
+    $("mmKeyHp").style.display = hasHd ? "" : "none";
+    $("mmHdBadge").style.display = hasHd ? "" : "none";
+    $("mmHdOverlayLabel").style.display = data._hdStandalone ? "none" : "";
+    $("mmHdOverlayText").textContent = hasHd ? "⚡ Replace HD" : "⚡ Overlay HD";
+
+    let effBounds = mm.bounds ? mm.bounds.slice() : [0, 0, 160, 160];
+    if (hd && hd.terrain && hd.terrain.w && hd.terrain.h) {
+      const hx0 = Number(hd.terrain.x0 || 0), hy0 = Number(hd.terrain.y0 || 0);
+      effBounds = [
+        Math.min(effBounds[0], hx0),
+        Math.min(effBounds[1], hy0),
+        Math.max(effBounds[2], hx0 + Number(hd.terrain.w)),
+        Math.max(effBounds[3], hy0 + Number(hd.terrain.h)),
+      ];
+    }
+
     mmPlayer = createMinimapPlayer(
-      units, mm.bounds, data.duration_seconds || 1, statsPlayers, mm.creep || [], presetTerrain, startAt || 0
+      units, effBounds, data.duration_seconds || 1, statsPlayers, mm.creep || [],
+      presetTerrain, startAt || 0, hd, colorForPid, nameForPid
     );
-    const src = mm.source === "positions" ? "unit position updates + exact death coordinates" : "unit spawn points";
-    const terrNote = presetTerrain
-      ? `Terrain: ${presetTerrain.name || data.map_name} preset (elevation tiers & ramps).`
-      : "High-ground main plateaus & ramps are schematically inferred from base positions (map not in preset library).";
-    $("mmNote").textContent =
-      "Top-down playback reconstructed from " + src + " in the replay tracker. " + terrNote + " " +
-      "Click timeline markers, charts, or build-order rows to jump; Space plays/pauses, ←/→ steps ±5s.";
+    if (hd && data._hdStandalone) {
+      $("mmNote").textContent =
+        `Standalone SC2-engine HD playback (${hd.frames.length} frames @ ${hd.sampleHz} Hz` +
+        (hd.terrain ? ", exact SC2 terrain & ramps" : "") +
+        `). Scroll wheel zooms (1×–5×), drag pans, double-click resets. Space plays/pauses, ←/→ steps ±5s.`;
+    } else if (hd) {
+      $("mmNote").textContent =
+        `Replay Tracker + SC2-engine HD overlay (${hd.windows.length} window${hd.windows.length === 1 ? "" : "s"}, cyan bands on scrubber` +
+        (hd.terrain ? ", exact SC2 terrain & ramps" : "") +
+        `). Automatically falls back to tracker outside exported windows. Scroll wheel zooms (1×–5×), drag pans.`;
+    } else {
+      const src = mm.source === "positions" ? "unit position updates + exact death coordinates" : "unit spawn points";
+      const terrNote = presetTerrain
+        ? `Terrain: ${presetTerrain.name || data.map_name} preset (elevation tiers & ramps).`
+        : "High-ground main plateaus & ramps are schematically inferred from base positions (map not in preset library).";
+      $("mmNote").textContent =
+        "Top-down playback reconstructed from " + src + " in the replay tracker. " + terrNote + " " +
+        "Drop or attach a .frames.json.gz for true SC2-engine HP/shields & terrain. Scroll wheel zooms, Space plays/pauses, ←/→ steps ±5s.";
+    }
     playbackEl.classList.add("show");
   }
 
-  function createMinimapPlayer(units, bounds, duration, statsPlayers, creepNodes, terrainData, startAt) {
+  function createMinimapPlayer(units, bounds, duration, statsPlayers, creepNodes, terrainData, startAt, hdData, colorForPid, nameForPid) {
     const canvas = $("mmCanvas"), ctx = canvas.getContext("2d");
     const tipEl = $("mmTip"), eventsEl = $("mmEvents"), togglesEl = $("mmToggles"), hudEl = $("mmHud");
     const playBtn = $("mmPlay"), scrub = $("mmScrub"), timeEl = $("mmTime"), speedEl = $("mmSpeed");
     const statsEl = $("mmStats");
+    const hdBadgeEl = $("mmHdBadge"), zoomResetEl = $("mmZoomReset");
+    colorForPid = colorForPid || {};
+    nameForPid = nameForPid || {};
     const [minX, minY, maxX, maxY] = bounds;
     const wWorld = Math.max(1, maxX - minX), hWorld = Math.max(1, maxY - minY);
 
     let t = Math.max(0, Math.min(duration, startAt || 0));
     let playing = false, speed = startAt ? 4 : 1, raf = 0, lastTs = 0;
     let cssW = 0, cssH = 0, scale = 1, ox = 0, oy = 0;
+    let zoom = 1, panX = 0, panY = 0, dragging = false, dragStart = null;
     let hoverPt = null;
-    const layers = { hud: true, terrain: true, features: true, territory: true, trails: true };
+    const layers = { hud: true, terrain: true, features: true, territory: true, trails: true, hp: true };
 
     // Separate neutral features from player units for clean Z-ordering
     const features = [], playerUnits = [];
@@ -1221,11 +1583,40 @@ json.dumps(sc2_summary.summarize(_data))
         i++;
       }
     }
+    // Standalone HD battle fallback: detect steep non-worker EHP drops across ~10s intervals
+    if (!deaths.length && hdData && hdData.frames.length >= 4) {
+      const ehpCurve = hdData.frames.map((fr) => {
+        let tot = 0;
+        for (const u of fr.units) {
+          if (!MM_WORKERS.has(u[8])) tot += (Number(u[4] || 0) + Number(u[6] || 0));
+        }
+        return { t: fr.t, ehp: tot };
+      });
+      const stepWin = Math.max(1, Math.round(10 * (hdData.sampleHz || 2)));
+      for (let k = stepWin; k < ehpCurve.length; k++) {
+        const drop = ehpCurve[k - stepWin].ehp - ehpCurve[k].ehp;
+        if (drop >= 700) {
+          const midT = (ehpCurve[k - stepWin].t + ehpCurve[k].t) * 0.5;
+          if (battles.length && midT - battles[battles.length - 1].t < 25) {
+            if (drop > battles[battles.length - 1].count) battles[battles.length - 1] = { t: midT, count: Math.round(drop), ehp: true };
+          } else {
+            battles.push({ t: midT, count: Math.round(drop), ehp: true });
+          }
+        }
+      }
+    }
     battles.sort((a, b) => b.count - a.count).slice(0, 6).forEach((b) => {
-      timelineEvents.push({ t: b.t, kind: "battle", color: "#f85149", label: `${fmtClock(b.t)} · Battle (${b.count} units lost)` });
+      const desc = b.ehp ? `~${fmtShort(b.count)} EHP traded` : `${b.count} units lost`;
+      timelineEvents.push({ t: b.t, kind: "battle", color: "#f85149", label: `${fmtClock(b.t)} · Battle (${desc})` });
     });
 
-    eventsEl.innerHTML = timelineEvents.map((ev) => {
+    const hdWinHtml = hdData ? hdData.windows.map(([lo, hi]) => {
+      const lPct = Math.max(0, Math.min(99.5, (lo / duration) * 100));
+      const wPct = Math.max(0.8, Math.min(100 - lPct, ((hi - lo) / duration) * 100));
+      return `<div class="mm-ev-hdwin" style="left:${lPct.toFixed(2)}%;width:${wPct.toFixed(2)}%" title="HD Engine coverage: ${fmtClock(lo)}–${fmtClock(hi)}"></div>`;
+    }).join("") : "";
+
+    eventsEl.innerHTML = hdWinHtml + timelineEvents.map((ev) => {
       const pct = Math.max(0.5, Math.min(99.5, (ev.t / duration) * 100));
       const style = ev.kind === "expand" ? `left:${pct.toFixed(2)}%;background:${ev.color}` : `left:${pct.toFixed(2)}%`;
       return `<div class="mm-ev ${ev.kind}" data-t="${ev.t}" style="${style}" title="${escapeHtml(ev.label)}"></div>`;
@@ -1233,6 +1624,8 @@ json.dumps(sc2_summary.summarize(_data))
 
     // Reset toggle button states
     togglesEl.querySelectorAll("button[data-layer]").forEach((b) => b.classList.add("active"));
+    zoomResetEl.style.display = "none";
+    canvas.classList.remove("can-pan", "panning");
 
     // speed buttons
     speedEl.innerHTML = MM_SPEEDS.map((s) =>
@@ -1243,7 +1636,8 @@ json.dumps(sc2_summary.summarize(_data))
     hudEl.classList.remove("hidden");
     let hudClockEl = null;
     const hudRefs = [];
-    if (statsPlayers.length) {
+    const hasStatsRows = statsPlayers.some((p) => p.rows && p.rows.length);
+    if (hasStatsRows) {
       hudClockEl = document.createElement("div");
       hudClockEl.className = "mm-hclock";
       hudClockEl.textContent = "0:00";
@@ -1381,8 +1775,29 @@ json.dumps(sc2_summary.summarize(_data))
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw();
     }
-    function sx(x) { return ox + (x - minX) * scale; }
-    function sy(y) { return oy + (maxY - y) * scale; }  // flip: game y is up
+    function effScale() { return scale * zoom; }
+    function clampPan() {
+      if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; return; }
+      const fw = wWorld * scale, fh = hWorld * scale;
+      const zfw = fw * zoom, zfh = fh * zoom;
+      const minPx = cssW - ox - zfw - PAD;
+      const maxPx = PAD - ox;
+      const minPy = cssH - oy - zfh - PAD;
+      const maxPy = PAD - oy;
+      if (zfw <= cssW - 2 * PAD) panX = (cssW - zfw) / 2 - ox;
+      else panX = Math.max(minPx, Math.min(maxPx, panX));
+      if (zfh <= cssH - 2 * PAD) panY = (cssH - zfh) / 2 - oy;
+      else panY = Math.max(minPy, Math.min(maxPy, panY));
+    }
+    function updateZoomUI() {
+      const zoomed = zoom > 1.02;
+      zoomResetEl.style.display = zoomed ? "" : "none";
+      zoomResetEl.textContent = `${zoom.toFixed(1)}× ↺`;
+      canvas.classList.toggle("can-pan", zoomed && !dragging);
+      canvas.classList.toggle("panning", dragging);
+    }
+    function sx(x) { return ox + (x - minX) * scale * zoom + panX; }
+    function sy(y) { return oy + (maxY - y) * scale * zoom + panY; }  // flip: game y is up
 
     // Clamped tangent velocity for monotone-friendly C1 cubic Hermite splines:
     // prevents overshoot on reversals and bulges across unequal time gaps.
@@ -1597,14 +2012,92 @@ json.dumps(sc2_summary.summarize(_data))
       ctx.closePath();
     }
 
+    // Build cached canvas from exact SC2-engine terrain grid (base64 Uint8Array w*h):
+    // bits 0..3: elevation 0..15, bit 4 (16): pathable, bit 5 (32): ramp/transition.
+    let hdTerrainCache = null, hdTerrainCacheKey = null;
+    function buildHdTerrainCache(hdTerr) {
+      if (!hdTerr || !hdTerr.grid || !hdTerr.w || !hdTerr.h) return null;
+      const w = hdTerr.w | 0, h = hdTerr.h | 0;
+      const bin = atob(hdTerr.grid);
+      if (bin.length < w * h) return null;
+      const bytes = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) bytes[i] = bin.charCodeAt(i);
+      const elev = (rx, ry) => {
+        const x = Math.max(0, Math.min(w - 1, rx));
+        const y = Math.max(0, Math.min(h - 1, ry));
+        return bytes[y * w + x] & 15;
+      };
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const cctx = c.getContext("2d");
+      const img = cctx.createImageData(w, h);
+      const dst = img.data;
+      for (let ry = 0; ry < h; ry++) {
+        const imgY = h - 1 - ry;
+        for (let rx = 0; rx < w; rx++) {
+          const b = bytes[ry * w + rx];
+          const el = b & 15;
+          const pathable = (b & 16) !== 0;
+          const isRamp = (b & 32) !== 0;
+          const gx = elev(rx + 1, ry) - elev(rx - 1, ry);
+          const gy = elev(rx, ry + 1) - elev(rx, ry - 1);
+          const slope = Math.hypot(gx, gy);
+          const shade = (-gx * 0.7 + gy * 0.7) * 5.0;
+          let r, g, bl;
+          if (!pathable) {
+            const ef = el / 15;
+            r = 6 + ef * 11; g = 10 + ef * 15; bl = 17 + ef * 24;
+            if (slope >= 2.0) { r += 16 + shade * 0.6; g += 22 + shade * 0.7; bl += 32 + shade; }
+          } else if (isRamp) {
+            const ef = el / 15;
+            r = 46 + ef * 32 + shade * 0.4;
+            g = 76 + ef * 44 + shade * 0.5;
+            bl = 114 + ef * 58 + shade * 0.6;
+          } else {
+            const ef = el / 15;
+            r = 14 + ef * 30 + shade;
+            g = 26 + ef * 46 + shade * 1.15;
+            bl = 44 + ef * 68 + shade * 1.35;
+            if (slope >= 2.5) { r += 10; g += 15; bl += 22; }
+          }
+          const p4 = (imgY * w + rx) * 4;
+          dst[p4]     = Math.max(0, Math.min(255, r));
+          dst[p4 + 1] = Math.max(0, Math.min(255, g));
+          dst[p4 + 2] = Math.max(0, Math.min(255, bl));
+          dst[p4 + 3] = 255;
+        }
+      }
+      cctx.putImageData(img, 0, 0);
+      return c;
+    }
+
     function drawTerrain() {
+      const es = effScale();
+      const fx = sx(minX), fy = sy(maxY), fw = wWorld * es, fh = hWorld * es;
+
+      // Prefer exact SC2-engine terrain grid whenever present
+      if (hdData && hdData.terrain) {
+        if (hdTerrainCacheKey !== hdData.terrain) {
+          hdTerrainCache = buildHdTerrainCache(hdData.terrain);
+          hdTerrainCacheKey = hdData.terrain;
+        }
+        if (hdTerrainCache) {
+          const ht = hdData.terrain;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(fx, fy, fw, fh); ctx.clip();
+          ctx.imageSmoothingEnabled = zoom < 2.2;
+          ctx.drawImage(hdTerrainCache, sx(ht.x0), sy(ht.y0 + ht.h), ht.w * es, ht.h * es);
+          ctx.restore();
+          return;
+        }
+      }
+
       if (!terrain) return;
       if (terrainCacheKey !== terrain) {
         terrainCache = buildTerrainCache(terrain);
         terrainCacheKey = terrain;
       }
       if (!terrainCache) return;
-      const fx = ox, fy = oy, fw = wWorld * scale, fh = hWorld * scale;
       ctx.save();
       ctx.beginPath(); ctx.rect(fx, fy, fw, fh); ctx.clip();
 
@@ -1687,8 +2180,9 @@ json.dumps(sc2_summary.summarize(_data))
       // Terrain elevation plateaus & ramps
       if (layers.terrain) drawTerrain();
 
-      // Map playfield frame
-      const fx = ox, fy = oy, fw = wWorld * scale, fh = hWorld * scale;
+      // Map playfield frame (zoom/pan aware)
+      const es = effScale();
+      const fx = sx(minX), fy = sy(maxY), fw = wWorld * es, fh = hWorld * es;
       ctx.strokeStyle = "rgba(147, 164, 189, 0.22)";
       ctx.lineWidth = 1;
       ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
@@ -1714,6 +2208,7 @@ json.dumps(sc2_summary.summarize(_data))
     }
 
     function drawCreepAndTerritory(liveTownHalls) {
+      const es = effScale();
       // 1. Zerg creep spread
       if (creepNodes && creepNodes.length) {
         ctx.save();
@@ -1726,7 +2221,7 @@ json.dumps(sc2_summary.summarize(_data))
             if (fade <= 0) continue;
             growth *= fade;
           }
-          const rx = sx(cx), ry = sy(cy), rad = Math.max(4, cr * scale * growth);
+          const rx = sx(cx), ry = sy(cy), rad = Math.max(4, cr * es * growth);
           const g = ctx.createRadialGradient(rx, ry, rad * 0.15, rx, ry, rad);
           g.addColorStop(0, "rgba(139, 76, 179, 0.24)");
           g.addColorStop(0.65, "rgba(116, 54, 158, 0.14)");
@@ -1738,7 +2233,7 @@ json.dumps(sc2_summary.summarize(_data))
       }
       // 2. Town-hall territory ambient glow & expansion ring
       for (const th of liveTownHalls) {
-        const rad = 11.5 * scale;
+        const rad = 11.5 * es;
         ctx.save();
         ctx.globalAlpha = th.building ? 0.12 : 0.2;
         ctx.strokeStyle = th.color;
@@ -1754,6 +2249,7 @@ json.dumps(sc2_summary.summarize(_data))
     }
 
     function drawFeatures(liveArmies, liveGasBlds) {
+      const es = effScale();
       for (const f of features) {
         if (f.born > t) continue;
         if (f.died >= 0 && t >= f.died) {
@@ -1771,8 +2267,9 @@ json.dumps(sc2_summary.summarize(_data))
         const x = sx(p[1]), y = sy(p[2]);
         if (f.feature === "mineral" || f.feature === "rich_mineral") {
           ctx.fillStyle = f.feature === "rich_mineral" ? "#f5b841" : "#53c9ff";
+          const ms = Math.min(4.2, 2.3 * Math.pow(zoom, 0.35));
           ctx.beginPath();
-          ctx.moveTo(x, y - 2.3); ctx.lineTo(x + 2.6, y); ctx.lineTo(x, y + 2.3); ctx.lineTo(x - 2.6, y);
+          ctx.moveTo(x, y - ms); ctx.lineTo(x + ms * 1.13, y); ctx.lineTo(x, y + ms); ctx.lineTo(x - ms * 1.13, y);
           ctx.closePath();
           ctx.fill();
         } else if (f.feature === "geyser") {
@@ -1782,10 +2279,11 @@ json.dumps(sc2_summary.summarize(_data))
             if (Math.hypot(g.wx - p[1], g.wy - p[2]) < 4) { capped = true; break; }
           }
           if (!capped) {
+            const gs = Math.min(2.0, Math.pow(zoom, 0.3));
             ctx.fillStyle = "rgba(63, 214, 134, 0.25)";
-            ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.2832); ctx.fill();
+            ctx.beginPath(); ctx.arc(x, y, 4.2 * gs, 0, 6.2832); ctx.fill();
             ctx.strokeStyle = "#4fd18a"; ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.arc(x, y, 2.7, 0, 6.2832); ctx.stroke();
+            ctx.beginPath(); ctx.arc(x, y, 2.7 * gs, 0, 6.2832); ctx.stroke();
           }
         } else if (f.feature === "tower") {
           // Detect nearest player unit within 13 tiles for watchtower control ring
@@ -1794,7 +2292,7 @@ json.dumps(sc2_summary.summarize(_data))
             const d = Math.hypot(a.wx - p[1], a.wy - p[2]);
             if (d < bestD) { bestD = d; ctrlColor = a.color; }
           }
-          const sensorR = 16 * scale;
+          const sensorR = 16 * es;
           ctx.save();
           ctx.strokeStyle = ctrlColor || "rgba(226, 232, 240, 0.22)";
           ctx.globalAlpha = ctrlColor ? 0.35 : 0.22;
@@ -1820,13 +2318,44 @@ json.dumps(sc2_summary.summarize(_data))
 
     let lastRenderedItems = []; // for hover hit-testing
 
+    function findHdFrame(tt) {
+      if (!hdData || !hdData.frames.length) return null;
+      const arr = hdData.frames;
+      let lo = 0, hi = arr.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (arr[mid].t < tt) lo = mid + 1;
+        else hi = mid - 1;
+      }
+      let best = null, bestD = Infinity;
+      for (const idx of [lo - 1, lo]) {
+        if (idx >= 0 && idx < arr.length) {
+          const d = Math.abs(arr[idx].t - tt);
+          if (d < bestD) { bestD = d; best = arr[idx]; }
+        }
+      }
+      return best && bestD <= hdData.maxGap ? best : null;
+    }
+
     function draw() {
       ctx.clearRect(0, 0, cssW, cssH);
       drawBackdrop();
 
+      const hdFrame = findHdFrame(t);
+      if (hdData) {
+        if (hdFrame) {
+          hdBadgeEl.classList.remove("muted");
+          hdBadgeEl.textContent = `⚡ HD Engine · ${hdFrame.units.length} units`;
+        } else {
+          hdBadgeEl.classList.add("muted");
+          hdBadgeEl.textContent = "⚡ HD Ready · Tracker";
+        }
+      }
+
       const comp = {}, bcomp = {};
       const liveTownHalls = [], liveGasBlds = [], liveBuildings = [];
       const liveGround = [], liveAir = [], deathFlashes = [], liveWorkers = {};
+      const hdWorkerSeen = {};
 
       for (const u of playerUnits) {
         if (u.born > t) continue;
@@ -1839,6 +2368,8 @@ json.dumps(sc2_summary.summarize(_data))
           }
           continue;
         }
+        // When an HD engine frame covers `t`, skip non-structure tracker units to avoid duplicates
+        if (hdFrame && !u.structure) continue;
         if (!u.structure && u.isWorker && u.type !== "MULE" && u.pid > 0)
           liveWorkers[u.pid] = (liveWorkers[u.pid] || 0) + 1;
         const p = posAt(u, t); if (!p) continue;
@@ -1864,14 +2395,49 @@ json.dumps(sc2_summary.summarize(_data))
         }
       }
 
+      // Populate live mobile units from the SC2-engine HD frame when active
+      if (hdFrame) {
+        for (const row of hdFrame.units) {
+          const pid = Number(row[0]);
+          const shapeCode = Number(row[1] || 0);
+          const wx = Number(row[2]), wy = Number(row[3]);
+          const hp = Number(row[4] || 0), hpMax = Number(row[5] || 0);
+          const sh = Number(row[6] || 0), shMax = Number(row[7] || 0);
+          const uname = String(row[8] || "Unit");
+          const cd = row.length >= 10 ? Number(row[9] || 0) : 0;
+          const isAir = MM_AIR.has(uname.toLowerCase()) || shapeCode === 3;
+          const isWorker = MM_WORKERS.has(uname);
+          const size = inferUnitSize(uname, shapeCode);
+          if (isWorker && uname !== "MULE" && pid > 0) {
+            liveWorkers[pid] = (liveWorkers[pid] || 0) + 1;
+            hdWorkerSeen[pid] = true;
+          } else if (pid > 0) {
+            let c = comp[pid] || (comp[pid] = {});
+            (c[uname] || (c[uname] = { n: 0, size, shape: isAir ? "air" : "ground" })).n++;
+          }
+          const item = {
+            u: {
+              pid, type: uname,
+              owner: nameForPid[pid] || ("P" + pid),
+              color: colorForPid[pid] || NEUTRAL_COLOR,
+              isAir, isWorker, size, structure: false,
+            },
+            x: sx(wx), y: sy(wy), wx, wy, angle: null,
+            hp, hpMax, sh, shMax, cd, isHd: true,
+          };
+          if (isAir) liveAir.push(item);
+          else liveGround.push(item);
+        }
+      }
+
       // Layer 1: Creep & base territory
       if (layers.territory) drawCreepAndTerritory(liveTownHalls);
 
       // Layer 2: Neutral map features
       if (layers.features) drawFeatures(liveGround.concat(liveAir), liveGasBlds);
 
-      // Layer 3: Smooth curved movement trails behind moving army units
-      if (layers.trails) {
+      // Layer 3: Smooth curved movement trails behind moving tracker army units
+      if (layers.trails && !hdFrame) {
         ctx.save();
         ctx.lineWidth = 1.25;
         ctx.lineCap = "round";
@@ -1898,9 +2464,10 @@ json.dumps(sc2_summary.summarize(_data))
       }
 
       // Layer 4: Buildings (including under-construction progress fill)
+      const bScale = Math.pow(zoom, 0.35);
       for (const item of liveBuildings) {
         const { u, x, y, building, prog } = item;
-        const h = MM_BLD_H[u.size] || 3.8;
+        const h = (MM_BLD_H[u.size] || 3.8) * bScale;
         if (building) {
           ctx.save();
           ctx.fillStyle = u.color;
@@ -1924,11 +2491,19 @@ json.dumps(sc2_summary.summarize(_data))
         }
       }
 
-      // Layer 5: Ground units, then Air units on top
+      // Layer 5: Ground units, then Air units on top (with HD firing pulse & HP/Shield bars)
+      const uZoomPow = Math.pow(zoom, 0.42);
+      const hpBars = [];
       for (const list of [liveGround, liveAir]) {
         for (const item of list) {
           const { u, x, y, angle } = item;
-          const r = MM_UNIT_R[u.size] || 2.5;
+          if (x < -20 || x > cssW + 20 || y < -20 || y > cssH + 20) continue;
+          const r = (MM_UNIT_R[u.size] || 2.5) * uZoomPow;
+          if (item.isHd && item.cd > 0) {
+            ctx.strokeStyle = "rgba(255,226,138,0.62)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(x, y, r + 2.4, 0, 6.2832); ctx.stroke();
+          }
           ctx.fillStyle = u.color;
           unitShape(ctx, x, y, r, u.isAir, angle);
           ctx.fill();
@@ -1936,6 +2511,37 @@ json.dumps(sc2_summary.summarize(_data))
             ctx.lineWidth = 0.9;
             ctx.strokeStyle = u.size >= 3 ? "rgba(255,255,255,0.65)" : "rgba(10,15,24,0.7)";
             ctx.stroke();
+          }
+          if (item.isHd && layers.hp && (item.hpMax > 0 || item.shMax > 0)) {
+            const damaged = (item.hpMax > 0 && item.hp < item.hpMax) || (item.shMax > 0 && item.sh < item.shMax);
+            if (!u.isWorker || damaged || zoom >= 1.8) {
+              hpBars.push({ x, y, r, hp: item.hp, hpMax: item.hpMax, sh: item.sh, shMax: item.shMax });
+            }
+          }
+        }
+      }
+
+      // Draw HP & cyan Protoss Shield bars above unit layer so they stay readable in dense fights
+      if (hpBars.length) {
+        const bh = zoom >= 2.0 ? 2.5 : 2.0;
+        for (const b of hpBars) {
+          const bw = Math.max(9, Math.min(24, b.r * 3.4));
+          const bx = b.x - bw * 0.5;
+          let by = b.y - b.r - bh - 2.2;
+          if (b.hpMax > 0) {
+            const hf = Math.max(0, Math.min(1, b.hp / b.hpMax));
+            ctx.fillStyle = "rgba(5,9,16,0.85)";
+            ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+            ctx.fillStyle = hf >= 0.6 ? "#22c55e" : (hf >= 0.3 ? "#facc15" : "#ef4444");
+            ctx.fillRect(bx, by, bw * hf, bh);
+            by -= (bh + 0.8);
+          }
+          if (b.shMax > 0) {
+            const sf = Math.max(0, Math.min(1, b.sh / b.shMax));
+            ctx.fillStyle = "rgba(5,9,16,0.85)";
+            ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+            ctx.fillStyle = "#38bdf8";
+            ctx.fillRect(bx, by, bw * sf, bh);
           }
         }
       }
@@ -1951,8 +2557,9 @@ json.dumps(sc2_summary.summarize(_data))
 
       // Save for hover tooltip
       lastRenderedItems = liveAir.concat(liveGround, liveBuildings);
-      if (hoverPt) drawHoverReticle();
+      if (hoverPt && !dragging) drawHoverReticle();
 
+      for (const pid in hdWorkerSeen) hasTrackedWorkers[pid] = true;
       updateStats(liveWorkers);
       updateComposition(comp, bcomp);
       syncPlayhead(t);
@@ -1981,18 +2588,50 @@ json.dumps(sc2_summary.summarize(_data))
       ctx.beginPath(); ctx.arc(mx, my, 12, 0, 6.2832); ctx.stroke();
       ctx.restore();
 
-      // Tally unit types near cursor
+      // Exact single-unit HD readout when one HD unit is directly under cursor
+      const hdNearby = nearby.filter((it) => it.isHd);
+      if (hdNearby.length) {
+        hdNearby.sort((a, b) => Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my));
+        const closest = hdNearby[0];
+        const cdDist = Math.hypot(closest.x - mx, closest.y - my);
+        if (hdNearby.length === 1 || cdDist <= 5.5) {
+          const shTxt = closest.shMax > 0 ? ` · Shield ${closest.sh}/${closest.shMax}` : "";
+          const fireTxt = closest.cd > 0 ? " · Firing" : "";
+          tipEl.innerHTML =
+            `<div><strong>${escapeHtml(closest.u.owner)} · ${escapeHtml(closest.u.type)}</strong></div>` +
+            `<div class="t-sub">HP ${closest.hp}/${closest.hpMax}${shTxt}${fireTxt}</div>`;
+          tipEl.style.left = Math.max(64, Math.min(cssW - 64, mx)) + "px";
+          tipEl.style.top = Math.max(40, my) + "px";
+          tipEl.style.opacity = 1;
+          return;
+        }
+      }
+
+      // Tally unit types near cursor (with avg HP/Shield % when HD data is present)
       const tally = new Map();
       for (const it of nearby) {
         const key = it.u.owner + " · " + it.u.type;
-        tally.set(key, (tally.get(key) || 0) + 1);
+        let rec = tally.get(key);
+        if (!rec) { rec = { n: 0, hp: 0, hpMax: 0, sh: 0, shMax: 0 }; tally.set(key, rec); }
+        rec.n++;
+        if (it.isHd) {
+          rec.hp += it.hp; rec.hpMax += it.hpMax;
+          rec.sh += it.sh; rec.shMax += it.shMax;
+        }
       }
-      const rows = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-      tipEl.innerHTML = rows.map(([k, n]) =>
-        `<div>${n > 1 ? `<strong>${n}×</strong> ` : ""}${escapeHtml(k)}</div>`
-      ).join("");
-      tipEl.style.left = Math.max(48, Math.min(cssW - 48, mx)) + "px";
-      tipEl.style.top = Math.max(36, my) + "px";
+      const rows = [...tally.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
+      tipEl.innerHTML = rows.map(([k, rec]) => {
+        let extra = "";
+        if (rec.hpMax > 0) {
+          const hpPct = Math.round((rec.hp / rec.hpMax) * 100);
+          extra += ` <span class="t-sub">${hpPct}% HP`;
+          if (rec.shMax > 0) extra += ` · ${Math.round((rec.sh / rec.shMax) * 100)}% Sh`;
+          extra += "</span>";
+        }
+        return `<div>${rec.n > 1 ? `<strong>${rec.n}×</strong> ` : ""}${escapeHtml(k)}${extra}</div>`;
+      }).join("");
+      tipEl.style.left = Math.max(64, Math.min(cssW - 64, mx)) + "px";
+      tipEl.style.top = Math.max(40, my) + "px";
       tipEl.style.opacity = 1;
     }
 
@@ -2020,6 +2659,11 @@ json.dumps(sc2_summary.summarize(_data))
       t = Math.max(0, Math.min(duration, newT));
       draw(); updateUI();
     }
+    function resetZoom() {
+      zoom = 1; panX = 0; panY = 0; dragging = false; dragStart = null;
+      updateZoomUI();
+      draw();
+    }
 
     // events
     const onPlay = () => { if (t >= duration) t = 0; setPlaying(!playing); };
@@ -2034,7 +2678,7 @@ json.dumps(sc2_summary.summarize(_data))
       const k = b.dataset.layer;
       layers[k] = !layers[k];
       b.classList.toggle("active", layers[k]);
-      if (k === "hud") { hudEl.classList.toggle("hidden", !layers.hud || !statsPlayers.length); return; }
+      if (k === "hud") { hudEl.classList.toggle("hidden", !layers.hud || !hasStatsRows); return; }
       draw();
     };
     const onEventClick = (e) => {
@@ -2042,12 +2686,50 @@ json.dumps(sc2_summary.summarize(_data))
       if (playing) setPlaying(false);
       seek(Number(m.dataset.t));
     };
+    const onWheel = (e) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const wx = (mx - ox - panX) / (scale * zoom) + minX;
+      const wy = maxY - (my - oy - panY) / (scale * zoom);
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      zoom = Math.max(1, Math.min(5, zoom * factor));
+      if (zoom <= 1.02) { zoom = 1; panX = 0; panY = 0; }
+      else {
+        panX = mx - ox - (wx - minX) * scale * zoom;
+        panY = my - oy - (maxY - wy) * scale * zoom;
+        clampPan();
+      }
+      updateZoomUI();
+      draw();
+    };
+    const onMouseDown = (e) => {
+      if (e.button !== 0 || zoom <= 1.02) return;
+      dragging = true;
+      dragStart = { x: e.clientX, y: e.clientY, px: panX, py: panY };
+      tipEl.style.opacity = 0;
+      updateZoomUI();
+    };
     const onMouseMove = (e) => {
       const r = canvas.getBoundingClientRect();
+      if (dragging && dragStart) {
+        panX = dragStart.px + (e.clientX - dragStart.x);
+        panY = dragStart.py + (e.clientY - dragStart.y);
+        clampPan();
+        hoverPt = null;
+        draw();
+        return;
+      }
       hoverPt = { mx: e.clientX - r.left, my: e.clientY - r.top };
       draw();
     };
+    const onMouseUp = () => {
+      if (!dragging) return;
+      dragging = false; dragStart = null;
+      updateZoomUI();
+    };
     const onMouseLeave = () => { hoverPt = null; tipEl.style.opacity = 0; draw(); };
+    const onDblClick = () => resetZoom();
     const onKeyDown = (e) => {
       if (e.target && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
       if (!playbackEl.classList.contains("active")) return;
@@ -2061,8 +2743,13 @@ json.dumps(sc2_summary.summarize(_data))
     speedEl.addEventListener("click", onSpeed);
     togglesEl.addEventListener("click", onToggle);
     eventsEl.addEventListener("click", onEventClick);
+    zoomResetEl.addEventListener("click", resetZoom);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("mousedown", onMouseDown);
     canvas.addEventListener("mousemove", onMouseMove);
     canvas.addEventListener("mouseleave", onMouseLeave);
+    canvas.addEventListener("dblclick", onDblClick);
+    window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("keydown", onKeyDown);
     const ro = new ResizeObserver(fit); ro.observe(canvas.parentElement);
 
@@ -2070,6 +2757,7 @@ json.dumps(sc2_summary.summarize(_data))
     return {
       seek,
       fit,
+      currentTime: () => t,
       destroy() {
         setPlaying(false); ro.disconnect();
         playBtn.removeEventListener("click", onPlay);
@@ -2077,8 +2765,13 @@ json.dumps(sc2_summary.summarize(_data))
         speedEl.removeEventListener("click", onSpeed);
         togglesEl.removeEventListener("click", onToggle);
         eventsEl.removeEventListener("click", onEventClick);
+        zoomResetEl.removeEventListener("click", resetZoom);
+        canvas.removeEventListener("wheel", onWheel);
+        canvas.removeEventListener("mousedown", onMouseDown);
         canvas.removeEventListener("mousemove", onMouseMove);
         canvas.removeEventListener("mouseleave", onMouseLeave);
+        canvas.removeEventListener("dblclick", onDblClick);
+        window.removeEventListener("mouseup", onMouseUp);
         window.removeEventListener("keydown", onKeyDown);
       },
     };
@@ -2449,7 +3142,17 @@ json.dumps(sc2_summary.summarize(_data))
     if (mmPlayer) mmPlayer.seek(390);
     playbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
-  fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+  fileInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length) handleFiles(e.target.files, false);
+    e.target.value = "";
+  });
+  const hdFileInput = $("hdFile");
+  if (hdFileInput) {
+    hdFileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files.length) handleFiles(e.target.files, true);
+      e.target.value = "";
+    });
+  }
   drop.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
   });
@@ -2458,8 +3161,16 @@ json.dumps(sc2_summary.summarize(_data))
   ["dragleave", "drop"].forEach((ev) =>
     drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("dragover"); }));
   drop.addEventListener("drop", (e) => {
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) handleFile(f);
+    const fl = e.dataTransfer && e.dataTransfer.files;
+    if (fl && fl.length) handleFiles(fl, false);
+  });
+  ["dragenter", "dragover"].forEach((ev) =>
+    playbackEl.addEventListener(ev, (e) => { e.preventDefault(); playbackEl.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) =>
+    playbackEl.addEventListener(ev, (e) => { e.preventDefault(); playbackEl.classList.remove("dragover"); }));
+  playbackEl.addEventListener("drop", (e) => {
+    const fl = e.dataTransfer && e.dataTransfer.files;
+    if (fl && fl.length) handleFiles(fl, true);
   });
 })();
 </script>
