@@ -3217,6 +3217,38 @@ json.dumps(sc2_summary.summarize(_data))
     const fl = e.dataTransfer && e.dataTransfer.files;
     if (fl && fl.length) handleFiles(fl, true);
   });
+  // Auto-load remote or same-origin HD .frames.json(.gz) via ?gz=<url> (optional &t=<sec>).
+  (async () => {
+    const params = new URLSearchParams(window.location.search);
+    const gzParam = params.get("gz") || params.get("frames");
+    if (!gzParam) return;
+    let resolved;
+    try {
+      resolved = new URL(gzParam, window.location.href);
+    } catch {
+      showError("Invalid ?gz URL parameter.");
+      return;
+    }
+    if (resolved.protocol !== "https:" && resolved.protocol !== "http:" && resolved.origin !== window.location.origin) {
+      showError("Unsupported ?gz URL scheme; only http(s) or same-origin paths are allowed.");
+      return;
+    }
+    try {
+      const name = resolved.pathname.split("/").pop() || "replay.frames.json.gz";
+      setStatus(`Loading HD replay (${name})…`);
+      const resp = await fetch(resolved.href);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching ${name}`);
+      const buf = await resp.arrayBuffer();
+      const file = new File([buf], name, { type: name.endsWith(".gz") ? "application/gzip" : "application/json" });
+      await handleFiles([file], false);
+      const tParam = parseFloat(params.get("t") || "");
+      if (Number.isFinite(tParam) && tParam >= 0 && mmPlayer) mmPlayer.seek(tParam);
+      playbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      console.error(err);
+      showError("Couldn't load ?gz replay: " + (err && err.message || err));
+    }
+  })();
 })();
 </script>
 </body>
