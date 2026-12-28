@@ -282,8 +282,8 @@
   .chart svg { cursor: pointer; }
   .chart .playhead { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; pointer-events: none; }
 
-  /* Sample replay button */
-  .sample-row { display: flex; justify-content: center; margin-top: 0.9rem; }
+  /* Sample replay buttons */
+  .sample-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.55rem; margin-top: 0.9rem; }
   .sample-btn {
     display: inline-flex; align-items: center; gap: 0.5rem;
     padding: 0.5rem 1rem; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
@@ -296,8 +296,26 @@
     background: rgba(77, 163, 255, 0.12);
     box-shadow: 0 0 0 3px var(--accent-glow);
   }
+  .sample-btn.sample-hd {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.10);
+  }
+  .sample-btn.sample-hd:hover {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.18);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+  }
   .sample-btn .tag-mini {
     font-size: 0.72rem; font-weight: 500; color: var(--text-dim);
+  }
+  .sample-dl {
+    display: inline-flex; align-items: center;
+    padding: 0.45rem 0.7rem; border-radius: 999px; font-size: 0.78rem;
+    color: var(--text-dim); border: 1px solid var(--border);
+    text-decoration: none; transition: border-color .18s, color .18s, background .18s;
+  }
+  .sample-dl:hover {
+    border-color: #38bdf8; color: #e0f2fe; background: rgba(56, 189, 248, 0.10);
   }
 
   /* Minimap playback */
@@ -490,6 +508,8 @@
     </label>
     <div class="sample-row">
       <button type="button" class="sample-btn" id="sampleBtn">▶ Try sample <span class="tag-mini">TvZ · Alcyone LE</span></button>
+      <button type="button" class="sample-btn sample-hd" id="sampleHdBtn">⚡ Try HD sample <span class="tag-mini">PvP · Magannatha AIE (.json.gz)</span></button>
+      <a class="sample-dl" href="sample-hd.frames.json.gz" download="sample-hd.frames.json.gz" title="Download sample SC2-engine .frames.json.gz">⬇ .gz</a>
     </div>
   </div>
 
@@ -3141,6 +3161,25 @@ json.dumps(sc2_summary.summarize(_data))
     render(data);
     if (mmPlayer) mmPlayer.seek(390);
     playbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  let sampleHdBytes = null;
+  $("sampleHdBtn").addEventListener("click", async () => {
+    if (busy) return;
+    try {
+      if (!sampleHdBytes) {
+        setStatus("Loading HD sample (400 KB)…");
+        const resp = await fetch("sample-hd.frames.json.gz");
+        if (!resp.ok) throw new Error(`Could not fetch sample-hd.frames.json.gz (${resp.status})`);
+        sampleHdBytes = await resp.arrayBuffer();
+      }
+      const file = new File([sampleHdBytes], "sample-hd.frames.json.gz", { type: "application/gzip" });
+      await handleFiles([file], false);
+      if (mmPlayer) mmPlayer.seek(642.1);
+      playbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      console.error(err);
+      showError("Couldn't load HD sample: " + (err && err.message || err));
+    }
   });
   fileInput.addEventListener("change", (e) => {
     if (e.target.files && e.target.files.length) handleFiles(e.target.files, false);
