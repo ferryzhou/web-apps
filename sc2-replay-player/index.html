@@ -392,8 +392,11 @@
   .mm-hp-vals .rz { display: inline-flex; align-items: center; }
   .mm-hp-vals .rz + .rz { margin-left: 4px; }
   .mm-hp-vals .ri { margin-right: 2px; }
-  .mm-stage { position: relative; }
-  .mm-stage canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: pan-y; }
+  .mm-stage { position: relative; touch-action: none; }
+  .mm-stage canvas {
+    display: block; width: 100%; height: auto; cursor: crosshair;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
   .mm-stage canvas.can-pan { cursor: grab; touch-action: none; }
   .mm-stage canvas.panning { cursor: grabbing; touch-action: none; }
   .mm-tip {
@@ -1786,7 +1789,7 @@ json.dumps(sc2_summary.summarize(_data))
     const PAD = 18;
     function fit() {
       const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
       cssW = Math.max(220, rect.width);
       // Preserve true 1:1 world aspect ratio cleanly within [0.55, 0.95] of width
       cssH = Math.round(cssW * Math.min(0.95, Math.max(0.55, hWorld / wWorld)));
@@ -2046,45 +2049,67 @@ json.dumps(sc2_summary.summarize(_data))
       if (bin.length < w * h) return null;
       const bytes = new Uint8Array(w * h);
       for (let i = 0; i < w * h; i++) bytes[i] = bin.charCodeAt(i);
-      const elev = (rx, ry) => {
-        const x = Math.max(0, Math.min(w - 1, rx));
-        const y = Math.max(0, Math.min(h - 1, ry));
-        return bytes[y * w + x] & 15;
+      const W = w * 2, H = h * 2;
+      const sample = (rx, ry, fn) => {
+        const x0 = Math.max(0, Math.min(w - 1, Math.floor(rx)));
+        const y0 = Math.max(0, Math.min(h - 1, Math.floor(ry)));
+        const x1 = Math.min(w - 1, x0 + 1);
+        const y1 = Math.min(h - 1, y0 + 1);
+        const fx = Math.max(0, Math.min(1, rx - x0));
+        const fy = Math.max(0, Math.min(1, ry - y0));
+        const v00 = fn(bytes[y0 * w + x0]);
+        const v10 = fn(bytes[y0 * w + x1]);
+        const v01 = fn(bytes[y1 * w + x0]);
+        const v11 = fn(bytes[y1 * w + x1]);
+        return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
       };
+      const fElev = (b) => b & 15;
+      const fPath = (b) => (b & 16) ? 1 : 0;
+      const fRamp = (b) => (b & 32) ? 1 : 0;
       const c = document.createElement("canvas");
-      c.width = w; c.height = h;
+      c.width = W; c.height = H;
       const cctx = c.getContext("2d");
-      const img = cctx.createImageData(w, h);
+      const img = cctx.createImageData(W, H);
       const dst = img.data;
-      for (let ry = 0; ry < h; ry++) {
-        const imgY = h - 1 - ry;
-        for (let rx = 0; rx < w; rx++) {
-          const b = bytes[ry * w + rx];
-          const el = b & 15;
-          const pathable = (b & 16) !== 0;
-          const isRamp = (b & 32) !== 0;
-          const gx = elev(rx + 1, ry) - elev(rx - 1, ry);
-          const gy = elev(rx, ry + 1) - elev(rx, ry - 1);
+      for (let sy2 = 0; sy2 < H; sy2++) {
+        const ry = (sy2 + 0.5) * 0.5 - 0.5;
+        const imgY = H - 1 - sy2;
+        for (let sx2 = 0; sx2 < W; sx2++) {
+          const rx = (sx2 + 0.5) * 0.5 - 0.5;
+          const el = sample(rx, ry, fElev);
+          const pathF = sample(rx, ry, fPath);
+          const rampF = sample(rx, ry, fRamp);
+          const gx = sample(rx + 0.75, ry, fElev) - sample(rx - 0.75, ry, fElev);
+          const gy = sample(rx, ry + 0.75, fElev) - sample(rx, ry - 0.75, fElev);
           const slope = Math.hypot(gx, gy);
-          const shade = (-gx * 0.7 + gy * 0.7) * 5.0;
-          let r, g, bl;
-          if (!pathable) {
-            const ef = el / 15;
-            r = 6 + ef * 11; g = 10 + ef * 15; bl = 17 + ef * 24;
-            if (slope >= 2.0) { r += 16 + shade * 0.6; g += 22 + shade * 0.7; bl += 32 + shade; }
-          } else if (isRamp) {
-            const ef = el / 15;
-            r = 46 + ef * 32 + shade * 0.4;
-            g = 76 + ef * 44 + shade * 0.5;
-            bl = 114 + ef * 58 + shade * 0.6;
-          } else {
-            const ef = el / 15;
-            r = 14 + ef * 30 + shade;
-            g = 26 + ef * 46 + shade * 1.15;
-            bl = 44 + ef * 68 + shade * 1.35;
-            if (slope >= 2.5) { r += 10; g += 15; bl += 22; }
+          const shade = (-gx * 0.7 + gy * 0.7) * 5.2;
+          const ef = el / 15;
+
+          const rU = 6 + ef * 11, gU = 10 + ef * 15, bU = 17 + ef * 24;
+          const rG = 14 + ef * 30 + shade, gG = 26 + ef * 46 + shade * 1.15, bG = 44 + ef * 68 + shade * 1.35;
+          const rR = 46 + ef * 32 + shade * 0.4, gR = 76 + ef * 44 + shade * 0.5, bR = 114 + ef * 58 + shade * 0.6;
+
+          const pf = Math.max(0, Math.min(1, (pathF - 0.35) / 0.3));
+          const rf = Math.max(0, Math.min(1, rampF));
+          const rP = rG * (1 - rf) + rR * rf;
+          const gP = gG * (1 - rf) + gR * rf;
+          const bP = bG * (1 - rf) + bR * rf;
+
+          let r = rU * (1 - pf) + rP * pf;
+          let g = gU * (1 - pf) + gP * pf;
+          let bl = bU * (1 - pf) + bP * pf;
+
+          // Anti-aliased cliff rim lighting along pathable/elevation transitions
+          if (pathF > 0.28 && pathF < 0.72) {
+            const rim = 1 - Math.abs(pathF - 0.5) / 0.22;
+            r += rim * (14 + shade * 0.5);
+            g += rim * (20 + shade * 0.65);
+            bl += rim * (30 + shade * 0.9);
+          } else if (slope >= 2.2) {
+            const edge = Math.min(1, (slope - 2.2) * 0.35);
+            r += edge * 10; g += edge * 15; bl += edge * 22;
           }
-          const p4 = (imgY * w + rx) * 4;
+          const p4 = (imgY * W + sx2) * 4;
           dst[p4]     = Math.max(0, Math.min(255, r));
           dst[p4 + 1] = Math.max(0, Math.min(255, g));
           dst[p4 + 2] = Math.max(0, Math.min(255, bl));
@@ -2109,7 +2134,7 @@ json.dumps(sc2_summary.summarize(_data))
           const ht = hdData.terrain;
           ctx.save();
           ctx.beginPath(); ctx.rect(fx, fy, fw, fh); ctx.clip();
-          ctx.imageSmoothingEnabled = zoom < 2.2;
+          ctx.imageSmoothingEnabled = true;
           ctx.drawImage(hdTerrainCache, sx(ht.x0), sy(ht.y0 + ht.h), ht.w * es, ht.h * es);
           ctx.restore();
           return;
@@ -2712,7 +2737,7 @@ json.dumps(sc2_summary.summarize(_data))
       if (playing) setPlaying(false);
       seek(Number(m.dataset.t));
     };
-    let pinch = null, touchPan = null, lastTap = null, gesture = null;
+    let pinch = null, touchPan = null, touchScroll = null, lastTap = null, gesture = null;
     function worldAtScreen(mx, my) {
       return {
         wx: (mx - ox - panX) / (scale * zoom) + minX,
@@ -2755,10 +2780,13 @@ json.dumps(sc2_summary.summarize(_data))
       applyZoomAt(zoom * factor, mx, my, wx, wy);
     };
     const onTouchStart = (e) => {
+      // Unconditionally preventDefault on Finger 1 so Android Chrome / iOS Safari
+      // never commit the gesture to native page pinch-zoom before Finger 2 lands.
+      e.preventDefault();
       const r = canvas.getBoundingClientRect();
       if (e.touches.length === 2) {
-        e.preventDefault();
         touchPan = null;
+        touchScroll = null;
         hoverPt = null;
         tipEl.style.opacity = 0;
         const { mx, my, dist } = touchMidAndDist(e.touches, r);
@@ -2766,24 +2794,31 @@ json.dumps(sc2_summary.summarize(_data))
         pinch = { dist0: Math.max(10, dist), zoom0: zoom, wx, wy };
         return;
       }
-      if (e.touches.length === 1 && zoom > 1.02) {
-        e.preventDefault();
+      if (e.touches.length === 1) {
         const tp = e.touches[0];
         const x = tp.clientX, y = tp.clientY;
         const now = Date.now();
-        if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 28) {
+        if (zoom > 1.02 && lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 28) {
           lastTap = null;
           resetZoom();
           return;
         }
-        touchPan = { x, y, px: panX, py: panY, moved: false };
-        tipEl.style.opacity = 0;
+        if (zoom > 1.02) {
+          touchPan = { x, y, px: panX, py: panY, moved: false };
+          touchScroll = null;
+          tipEl.style.opacity = 0;
+        } else {
+          touchScroll = { x, y, lastY: y, moved: false, startT: now };
+          touchPan = null;
+        }
       }
     };
     const onTouchMove = (e) => {
+      e.preventDefault();
       const r = canvas.getBoundingClientRect();
       if (e.touches.length === 2) {
-        e.preventDefault();
+        touchScroll = null;
+        touchPan = null;
         const { mx, my, dist } = touchMidAndDist(e.touches, r);
         if (!pinch) {
           const { wx, wy } = worldAtScreen(mx, my);
@@ -2793,7 +2828,6 @@ json.dumps(sc2_summary.summarize(_data))
         return;
       }
       if (e.touches.length === 1 && touchPan && zoom > 1.02) {
-        e.preventDefault();
         const tp = e.touches[0];
         const dx = tp.clientX - touchPan.x, dy = tp.clientY - touchPan.y;
         if (Math.hypot(dx, dy) > 4) touchPan.moved = true;
@@ -2803,6 +2837,15 @@ json.dumps(sc2_summary.summarize(_data))
         hoverPt = null;
         tipEl.style.opacity = 0;
         draw();
+        return;
+      }
+      if (e.touches.length === 1 && touchScroll && zoom <= 1.02) {
+        const tp = e.touches[0];
+        if (Math.abs(tp.clientY - touchScroll.y) > 6 && Date.now() - touchScroll.startT > 45) {
+          window.scrollBy(0, touchScroll.lastY - tp.clientY);
+          touchScroll.lastY = tp.clientY;
+          touchScroll.moved = true;
+        }
       }
     };
     const onTouchEnd = (e) => {
@@ -2812,6 +2855,7 @@ json.dumps(sc2_summary.summarize(_data))
         const { wx, wy } = worldAtScreen(mx, my);
         pinch = { dist0: Math.max(10, dist), zoom0: zoom, wx, wy };
         touchPan = null;
+        touchScroll = null;
         return;
       }
       if (e.touches.length === 1) {
@@ -2819,16 +2863,24 @@ json.dumps(sc2_summary.summarize(_data))
         if (zoom > 1.02) {
           const tp = e.touches[0];
           touchPan = { x: tp.clientX, y: tp.clientY, px: panX, py: panY, moved: true };
+          touchScroll = null;
         } else {
           touchPan = null;
+          touchScroll = null;
         }
         return;
       }
       if (touchPan && !touchPan.moved) {
         lastTap = { t: Date.now(), x: touchPan.x, y: touchPan.y };
+        hoverPt = { mx: touchPan.x - r.left, my: touchPan.y - r.top };
+        draw();
+      } else if (touchScroll && !touchScroll.moved) {
+        hoverPt = { mx: touchScroll.x - r.left, my: touchScroll.y - r.top };
+        draw();
       }
       pinch = null;
       touchPan = null;
+      touchScroll = null;
     };
     const onGestureStart = (e) => {
       e.preventDefault();
