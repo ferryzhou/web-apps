@@ -181,6 +181,8 @@ SC2PATH=/path/to/StarCraftII python analysis/render_replay_video.py \
 
 Mouse wheel zooms smoothly (`1×–5×`) around the cursor, drag pans while zoomed, and double-click (or `1× ↺`) resets the view.
 
+A built-in **⚡ Try HD sample** button loads the bundled [`sample-hd.frames.json.gz`](sample-hd.frames.json.gz) (`~400 KB`, 1.0 Hz full-game PvP on Magannatha AIE — `NexusPrime` vs `ArchonBot`) directly in the browser with no upload required; click **⬇ .gz** beside it to download the file and test drag-and-drop or overlay mode.
+
 ## Development notes
 
 - Everything is static: open `index.html` over **http(s)** (not `file://`, so
